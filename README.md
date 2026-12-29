@@ -30,14 +30,28 @@ Biblioteki Microsoft.Web.WebView2 1.0.2903.40 pochodzą z NuGet. LICENSE.txt ora
 
 W ustawieniach wybierz **Motyw** i kliknij **Zapisz**. Domyślna opcja **Zgodny z Windows** śledzi tryb kolorów aplikacji bieżącego użytkownika co 2 sekundy. Opcje **Jasny** i **Ciemny OLED** wymuszają wygląd niezależnie od systemu. Tryb OLED ustawia tło okna i głównych obszarów rozmowy na #000000. Przyciski, pole pisania i dymki zachowują kontrast. Niektóre elementy witryny mogą nadal używać kolorów Meta.
 
-## Opcjonalny widżet Win+W • wersja eksperymentalna
+## Aktualizacje aplikacji od wersji 1.2
+
+W **Ustawieniach** możesz wyłączyć **Automatyczne aktualizacje z GitHub** i kliknąć **Zapisz**. Wyłączenie zatrzymuje automatyczne sprawdzanie, przerywa bieżące pobieranie w tle i usuwa oczekującą aktualizację z pamięci. Przycisk **Sprawdź teraz** działa także przy wyłączonej automatyce i pobiera nowszą wersję, jeśli jest dostępna.
+
+Domyślnie program sprawdza aktualizacje przy starcie i co 6 godzin. Po pobraniu wybierz **Zakończ** z menu przy zegarze. Poczekaj kilka sekund i uruchom messengur.exe ponownie. Zamknięcie krzyżykiem tylko ukrywa okno. Folder musi umożliwiać zapis. W razie problemu możesz po zamknięciu programu przywrócić plik messengur.exe.previous pod nazwą messengur.exe.
+
+Źródłem plików update.txt i messengur.exe jest gałąź main w [AndreiAlCohole/Messengur](https://github.com/AndreiAlCohole/Messengur). Aktualizator sprawdza SHA-256 i wersję pliku. Suma pochodzi z tego samego repozytorium i nie stanowi niezależnego podpisu wydawcy. Włączaj automatyczne aktualizacje wyłącznie, jeśli ufasz osobom z prawem zapisu do main. Aktualizowany jest tylko główny EXE. Biblioteki i widżet wymienia się osobno.
+
+Przy wydaniu nowej wersji zwiększ AssemblyVersion i AssemblyFileVersion w src/Updates.cs, skompiluj aplikację i wpisz do update.txt czteroczęściową wersję oraz małymi literami SHA-256 gotowego EXE, rozdzielone pojedynczą spacją. Opublikuj oba pliki w jednym commicie.
+
+## Opcjonalne widżety Win+W • wersja eksperymentalna
+
+**messengur • Rozmowy** przekazuje panelowi Windows adres https://www.facebook.com/messages/ jako webUrl. Wybierz duży rozmiar. Jeśli panel załaduje witrynę i Meta umożliwi logowanie, do odczytu i pisania służy formularz samego Messengera. Widżet nie kopiuje sesji z aplikacji. Może być potrzebne osobne logowanie. Przy przypięciu widżetu pamiętaj, że osoby mające dostęp do panelu mogą zobaczyć rozmowy. Jeśli panel nie obsługuje treści internetowych, karta zawiera zapasowy przycisk. Jeśli sama strona nie działa, użyj drugiego widżetu.
+
+**Aktualizacja starszego dodatku** • Odepnij poprzednią kartę i uruchom widget/remove.cmd ze starego folderu. Rozpakuj nową wersję do oddzielnego katalogu i ponownie uruchom widget/install.cmd. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej.
 
 Karta „Otwórz rozmowy” uruchamia aplikację lub przywraca jej ukryte okno. Nie wyświetla wiadomości, liczników ani zdjęć. Za wygląd karty odpowiada panel Windows. Aplikacja działa również bez instalacji tego dodatku.
 
 1. Wymagany jest Windows 11 x64 od kompilacji 22621 z działającym panelem widżetów, [środowisko .NET 8 x64](https://dotnet.microsoft.com/download/dotnet/8.0) oraz [Windows App Runtime 1.6 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive). W przypadku kompilacji z GitHuba zainstaluj SDK .NET 8 x64. W paczce z gotowymi plikami widżetu wystarcza runtime .NET.
 2. To lokalna rejestracja deweloperska bez podpisu MSIX. Wymaga trybu dewelopera Windows. Jeśli nie korzystasz z tego trybu, możesz pominąć dodatek. Skrypt nie zmienia ustawień bezpieczeństwa.
 3. Rozpakuj całość w stałym folderze użytkownika. Uruchom widget/install.cmd. Skrypt w razie potrzeby kompiluje dodatek z NuGet i rejestruje manifest dla bieżącego użytkownika. Nie przenoś folderu po rejestracji.
-4. Naciśnij **Win+W**, otwórz wybór widżetów, znajdź **messengur** i przypnij go. Jeśli widżet się nie pojawi, sprawdź komunikaty skryptu i wersję Windows Web Experience Pack.
+4. Naciśnij **Win+W**, otwórz wybór widżetów, znajdź **messengur • Rozmowy** i przypnij kartę. Jeśli widżet się nie pojawi, sprawdź komunikaty skryptu i wersję Windows Web Experience Pack.
 5. Przed przeniesieniem lub usunięciem folderu uruchom widget/remove.cmd. Polecenie wyrejestruje tylko pakiet AndreiAlCohole.MessengurWidget.
 
-Kompilację komponentu sprawdzono dla win-x64. Rejestracja COM, przycisk w panelu Win+W i synchronizacja motywu wymagają testu na Windows.
+Kompilację komponentu sprawdzono dla win-x64. Rejestracja, widok Facebooka, wysyłanie wiadomości, automatyczna podmiana EXE i synchronizacja motywu wymagają testu na Windows 11.

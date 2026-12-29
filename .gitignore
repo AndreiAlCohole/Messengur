@@ -5,3 +5,7 @@ widget/package/*.dll
 widget/package/*.json
 widget/package/*.pdb
 widget/package/*.Projection.xml
+messengur-update-*.exe
+messengur-update-*.exe.tmp
+messengur.exe.cleanup
+messengur.exe.previous

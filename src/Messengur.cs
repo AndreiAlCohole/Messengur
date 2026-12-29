@@ -52,7 +52,7 @@ class Bubble : Form {
         Location=new Point(Math.Max(r.Left,Math.Min(r.Right-Width,p.X)),Math.Max(r.Top,Math.Min(r.Bottom-Height,p.Y)));
     }
 }
-class Messengur : Form {
+partial class Messengur : Form {
     const string Home="https://www.facebook.com/messages/";
     readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskChat");
     readonly WebView2 web=new WebView2();
@@ -68,11 +68,14 @@ class Messengur : Form {
     static readonly int Wake=RegisterWindowMessage("Messengur.Show.3D03F0A2");
     [STAThread] static void Main(){
         SetProcessDPIAware();
+        if(Updates.Finish())return;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using(var mutex=new System.Threading.Mutex(false,@"Local\DeskChat_1")){
-            if(!mutex.WaitOne(0)){ if(Wake!=0)PostMessage((IntPtr)0xffff,Wake,IntPtr.Zero,IntPtr.Zero); return; }
-            Application.Run(new Messengur());
+            bool acquired;
+            try{acquired=mutex.WaitOne(0);}catch(System.Threading.AbandonedMutexException){acquired=true;}
+            if(!acquired){ if(Wake!=0)PostMessage((IntPtr)0xffff,Wake,IntPtr.Zero,IntPtr.Zero); return; }
+            try{Application.Run(new Messengur());}finally{mutex.ReleaseMutex();}
         }
     }
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -177,6 +180,7 @@ class Messengur : Form {
                 if(flags.Contains(v[2]) && codes.Contains(v[7])){mod=v[2];key=v[7];}
                 floating=v[8]==1;hiddenStart=v[9]==1;
                 if(v.Length>13 && v[13]>=0 && v[13]<=2)theme=v[13];
+                if(v.Length>14)automatic=v[14]==1;
                 bubble.Place(new Point(v[10],v[11])); zoom=Math.Min(125,Math.Max(70,v[12]));
             }
         }catch(Exception){}
@@ -204,7 +208,7 @@ class Messengur : Form {
         themeTimer.Tick+=(s,e)=>{if(theme==0 && WindowsDark()!=oled)SetTheme();};
         SetTheme();
         Shown+=(s,e)=>{
-            Bind(mod,key); StartWeb();
+            Bind(mod,key); StartWeb(); InitUpdates();
             if(hiddenStart && Environment.GetCommandLineArgs().Contains("--startup"))HideChat();
         };
         Resize+=(s,e)=>{
@@ -217,7 +221,7 @@ class Messengur : Form {
             Save();
             if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideChat();}
         };
-        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);themeTimer.Dispose();tray.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
+        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);EndUpdates();themeTimer.Dispose();tray.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
     }
     Button Tool(int i,string glyph,string label,Action action){
         var b=new Button{Text=glyph,AccessibleName=label,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe MDL2 Assets",10),Cursor=Cursors.Hand};
@@ -234,7 +238,7 @@ class Messengur : Form {
     }
     void Save(){
         var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
-        try{File.WriteAllLines(Config,new[]{TopMost?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme}.Select(i=>i.ToString()).ToArray());}
+        try{File.WriteAllLines(Config,new[]{TopMost?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0}.Select(i=>i.ToString()).ToArray());}
         catch(Exception ex){Debug.WriteLine(ex);}
     }
     bool Bind(int m,int k){
@@ -279,7 +283,7 @@ class Messengur : Form {
             f.Text="Ustawienia messengur";f.Font=Font;f.BackColor=paper;f.ForeColor=ForeColor;
             f.FormBorderStyle=FormBorderStyle.FixedDialog; f.ShowInTaskbar=false;
             f.MaximizeBox=f.MinimizeBox=false; f.StartPosition=FormStartPosition.CenterParent;
-            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(546),Screen.FromControl(this).WorkingArea.Height-D(60)));
+            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(630),Screen.FromControl(this).WorkingArea.Height-D(60)));
             Action<Control,int,int,int,int> add=(c,x,y,w,h)=>{c.SetBounds(D(x),D(y),D(w),D(h));f.Controls.Add(c);};
             Action<string,int> title=(txt,y)=>add(new Label{Text=txt,Font=new Font("Segoe UI Semibold",11),TextAlign=ContentAlignment.MiddleLeft},18,y,400,32);
             bool registered=false;
@@ -311,10 +315,14 @@ class Messengur : Form {
             var reset=new Button{Text="Domyślny",FlatStyle=FlatStyle.Flat,BackColor=Color.White};
             reset.FlatAppearance.BorderSize=0;reset.Click+=(s,e)=>{mods.SelectedIndex=0;letters.SelectedIndex=12;};
             add(reset,318,423,110,30);
+            var auto=new Switch("Automatyczne aktualizacje z GitHub",automatic);add(auto,18,467,410,40);
+            var check=new Button{Text="Sprawdź teraz",FlatStyle=FlatStyle.Flat};
+            check.Click+=(s,e)=>CheckUpdates(true);add(check,250,515,178,34);
+            add(new Label{Text="Wersja "+Updates.Current,TextAlign=ContentAlignment.MiddleLeft},26,516,212,30);
             var ok=new Button{Text="Zapisz",BackColor=Blue,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
             var cancel=new Button{Text="Anuluj",DialogResult=DialogResult.Cancel,BackColor=Color.White,FlatStyle=FlatStyle.Flat};
             cancel.FlatAppearance.BorderSize=ok.FlatAppearance.BorderSize=0;
-            add(cancel,184,489,115,36);add(ok,309,489,119,36);
+            add(cancel,184,573,115,36);add(ok,309,573,119,36);
             f.AcceptButton=ok;f.CancelButton=cancel;
             ok.Click+=(s,e)=>{
                 int oldM=mod,oldK=key;
@@ -328,6 +336,7 @@ class Messengur : Form {
                 }catch(Exception ex){Bind(oldM,oldK);MessageBox.Show(f,"Błąd autostartu. "+ex.Message);return;}
                 hiddenStart=quiet.Checked;floating=orb.Checked;TopMost=above.Checked;
                 compact=slim.Checked;zoom=70+size.SelectedIndex*5;
+                ConfigureUpdates(auto.Checked);
                 theme=choice.SelectedIndex;SetTheme();Save();f.Close();
             };
             try{PaintOptions();f.ShowDialog(this);}finally{dialog=null;}

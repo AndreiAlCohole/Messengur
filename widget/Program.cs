@@ -16,12 +16,24 @@ public sealed partial class ChatTile : IWidgetProvider
       "actions":[{"type":"Action.Execute","title":"Otwórz rozmowy","verb":"open"}]
     }
     """;
+    const string Conversations = """
+    {
+      "type":"AdaptiveCard",
+      "version":"1.6",
+      "metadata":{"webUrl":"https://www.facebook.com/messages/"},
+      "body":[
+        {"type":"TextBlock","text":"Rozmowy","weight":"Bolder","size":"Medium"},
+        {"type":"TextBlock","text":"Podgląd internetowy jest niedostępny w tym panelu. Otwórz messengur, aby przeczytać wiadomości i odpowiedzieć.","wrap":true}
+      ],
+      "actions":[{"type":"Action.Execute","title":"Otwórz messengur","verb":"open"}]
+    }
+    """;
     public static void Open(){
         var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "messengur.exe"));
         if(File.Exists(path)) Process.Start(new ProcessStartInfo(path){WorkingDirectory=Path.GetDirectoryName(path),UseShellExecute=false});
     }
     static void Render(WidgetContext context){
-        WidgetManager.GetDefault().UpdateWidget(new WidgetUpdateRequestOptions(context.Id){Template=Card,Data="{}"});
+        WidgetManager.GetDefault().UpdateWidget(new WidgetUpdateRequestOptions(context.Id){Template=context.DefinitionId=="MessengurChat"?Conversations:Card,Data="{}"});
     }
     public void Activate(WidgetContext context)=>Render(context);
     public void CreateWidget(WidgetContext context)=>Render(context);
