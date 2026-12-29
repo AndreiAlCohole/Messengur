@@ -1,6 +1,34 @@
 (() => {
   window.__deskChatUndo?.();
-  if (!COMPACT_ENABLED || !document.head || !/^\/messages(?:\/|$)/.test(location.pathname)) return;
+  if (!document.head || !/^\/messages(?:\/|$)/.test(location.pathname)) return;
+  const dark = OLED_ENABLED;
+  const palette = document.createElement('style');
+  const bg=dark?'#000000':'#ffffff', fg=dark?'#f2f2f2':'#141619';
+  const sub=dark?'#b9bdc6':'#555b65', edge=dark?'#262626':'#e0e3e7';
+  const field=dark?'#121212':'#f1f3f6';
+  palette.textContent=`
+    :root,body,body .__fb-dark-mode,body .__fb-light-mode,body [role=main],body [role=navigation] {
+      color-scheme:${dark?'dark':'light'}!important;
+      --web-wash:${bg}!important;--wash:${bg}!important;--card-background:${bg}!important;
+      --surface-background:${bg}!important;--nav-bar-background:${bg}!important;
+      --messenger-card-background:${bg}!important;--messenger-reply-background:${field}!important;
+      --messenger-incoming-message-background:${field}!important;--comment-background:${field}!important;
+      --primary-text:${fg}!important;--secondary-text:${sub}!important;
+      --primary-icon:${fg}!important;--secondary-icon:${sub}!important;
+      --divider:${edge}!important;--input-background:${field}!important;
+      --secondary-button-background:${field}!important;--placeholder-text:${sub}!important;
+      --hover-overlay:${dark?'#ffffff1c':'#0000000c'}!important;
+    }
+    html,body,body [role=main],body main,body [role=navigation],body [data-dc-frame],body [role=grid],body [role=log] {
+      background-color:${bg}!important;color:${fg}!important;scrollbar-color:${sub} ${bg};
+    }
+    body [contenteditable=true][role=textbox],body input[type=search]{
+      color:${fg}!important;caret-color:${fg}!important;background-color:${field}!important
+    }
+  `;
+  document.head.append(palette);
+  window.__deskChatUndo=()=>{palette.remove();delete window.__deskChatUndo;};
+  if (!COMPACT_ENABLED) return;
   const css = document.createElement('style');
   css.textContent = `
     [role=banner]:not([role=main] *) {display:none!important}
@@ -49,7 +77,7 @@
   window.addEventListener('resize',refresh);
   window.__deskChatUndo=()=>{
     observer.disconnect();clearTimeout(timer);removeEventListener('resize',refresh);
-    clear();css.remove();delete window.__deskChatUndo;
+    clear();css.remove();palette.remove();delete window.__deskChatUndo;
   };
   fit();
 })();

@@ -1,0 +1,7 @@
+widget/bin/
+widget/obj/
+widget/package/*.exe
+widget/package/*.dll
+widget/package/*.json
+widget/package/*.pdb
+widget/package/*.Projection.xml

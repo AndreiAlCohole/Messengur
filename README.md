@@ -25,3 +25,19 @@ Ukrycie okna nie wylogowuje z konta.
 
 Uruchom build.cmd w systemie Windows z .NET Framework 4.8. Kod C# i osadzony skrypt znajdują się w src.
 Biblioteki Microsoft.Web.WebView2 1.0.2903.40 pochodzą z NuGet. LICENSE.txt oraz NOTICE.txt dotyczą tych bibliotek.
+
+## Motyw
+
+W ustawieniach wybierz **Motyw** i kliknij **Zapisz**. Domyślna opcja **Zgodny z Windows** śledzi tryb kolorów aplikacji bieżącego użytkownika co 2 sekundy. Opcje **Jasny** i **Ciemny OLED** wymuszają wygląd niezależnie od systemu. Tryb OLED ustawia tło okna i głównych obszarów rozmowy na #000000. Przyciski, pole pisania i dymki zachowują kontrast. Niektóre elementy witryny mogą nadal używać kolorów Meta.
+
+## Opcjonalny widżet Win+W • wersja eksperymentalna
+
+Karta „Otwórz rozmowy” uruchamia aplikację lub przywraca jej ukryte okno. Nie wyświetla wiadomości, liczników ani zdjęć. Za wygląd karty odpowiada panel Windows. Aplikacja działa również bez instalacji tego dodatku.
+
+1. Wymagany jest Windows 11 x64 od kompilacji 22621 z działającym panelem widżetów, [środowisko .NET 8 x64](https://dotnet.microsoft.com/download/dotnet/8.0) oraz [Windows App Runtime 1.6 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive). W przypadku kompilacji z GitHuba zainstaluj SDK .NET 8 x64. W paczce z gotowymi plikami widżetu wystarcza runtime .NET.
+2. To lokalna rejestracja deweloperska bez podpisu MSIX. Wymaga trybu dewelopera Windows. Jeśli nie korzystasz z tego trybu, możesz pominąć dodatek. Skrypt nie zmienia ustawień bezpieczeństwa.
+3. Rozpakuj całość w stałym folderze użytkownika. Uruchom widget/install.cmd. Skrypt w razie potrzeby kompiluje dodatek z NuGet i rejestruje manifest dla bieżącego użytkownika. Nie przenoś folderu po rejestracji.
+4. Naciśnij **Win+W**, otwórz wybór widżetów, znajdź **messengur** i przypnij go. Jeśli widżet się nie pojawi, sprawdź komunikaty skryptu i wersję Windows Web Experience Pack.
+5. Przed przeniesieniem lub usunięciem folderu uruchom widget/remove.cmd. Polecenie wyrejestruje tylko pakiet AndreiAlCohole.MessengurWidget.
+
+Kompilację komponentu sprawdzono dla win-x64. Rejestracja COM, przycisk w panelu Win+W i synchronizacja motywu wymagają testu na Windows.

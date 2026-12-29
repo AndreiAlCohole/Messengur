@@ -63,12 +63,15 @@ class Messengur : Form {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int id,IntPtr w,IntPtr l);
+    static readonly int Wake=RegisterWindowMessage("Messengur.Show.3D03F0A2");
     [STAThread] static void Main(){
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using(var mutex=new System.Threading.Mutex(false,@"Local\DeskChat_1")){
-            if(!mutex.WaitOne(0)){ MessageBox.Show("messengur już działa. Kliknij ikonę obok zegara."); return; }
+            if(!mutex.WaitOne(0)){ if(Wake!=0)PostMessage((IntPtr)0xffff,Wake,IntPtr.Zero,IntPtr.Zero); return; }
             Application.Run(new Messengur());
         }
     }
@@ -82,6 +85,65 @@ class Messengur : Form {
     Bubble bubble;
     Form dialog;
     bool compact=true,floating=false,hiddenStart=true;
+    int theme;
+    bool oled;
+    readonly Timer themeTimer=new Timer{Interval=2000};
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+    static bool WindowsDark(){
+        try{
+            return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
+        }catch(Exception){return false;}
+    }
+    void PaintOptions(){
+        if(dialog==null || dialog.IsDisposed)return;
+        dialog.BackColor=oled?Color.Black:paper;
+        dialog.ForeColor=ForeColor;
+        int dark=oled?1:0;
+        if(DwmSetWindowAttribute(dialog.Handle,20,ref dark,4)!=0)DwmSetWindowAttribute(dialog.Handle,19,ref dark,4);
+        int caption=oled?0:-1;
+        DwmSetWindowAttribute(dialog.Handle,35,ref caption,4);
+        foreach(Control item in dialog.Controls){
+            if(item==dialog.AcceptButton)continue;
+            item.ForeColor=ForeColor;
+            item.BackColor=oled?Color.Black:(item is Label?paper:Color.White);
+            var btn=item as Button;
+            if(btn!=null)btn.FlatAppearance.MouseOverBackColor=oled?Color.FromArgb(32,32,32):Color.AliceBlue;
+            var combo=item as ComboBox;
+            if(combo!=null)combo.FlatStyle=FlatStyle.Flat;
+        }
+    }
+    void BrowserTheme(){
+        try{
+            web.DefaultBackgroundColor=oled?Color.Black:Color.White;
+            if(web.CoreWebView2!=null)
+                web.CoreWebView2.Profile.PreferredColorScheme=oled?CoreWebView2PreferredColorScheme.Dark:CoreWebView2PreferredColorScheme.Light;
+        }catch(Exception ex){Debug.WriteLine(ex);}
+    }
+    void SetTheme(){
+        oled=theme==2 || (theme==0 && WindowsDark());
+        ForeColor=oled?Color.FromArgb(240,240,240):Color.FromArgb(28,38,53);
+        BackColor=oled?Color.Black:Color.FromArgb(209,217,227);
+        bar.BackColor=oled?Color.Black:paper;
+        foreach(Button b in bar.Controls){
+            b.ForeColor=ForeColor;b.BackColor=bar.BackColor;
+            b.FlatAppearance.MouseOverBackColor=oled?Color.FromArgb(32,32,32):Color.FromArgb(221,232,245);
+            b.FlatAppearance.MouseDownBackColor=oled?Color.FromArgb(48,48,48):Color.LightBlue;
+        }
+        var menu=tray.ContextMenuStrip;
+        menu.ShowImageMargin=false;menu.BackColor=bar.BackColor;menu.ForeColor=ForeColor;
+        menu.Renderer=oled?(ToolStripRenderer)new DarkMenu():new ToolStripProfessionalRenderer();
+        PaintPin();PaintOptions();BrowserTheme();ApplyView();
+        themeTimer.Enabled=theme==0;
+    }
+    class DarkMenu : ToolStripProfessionalRenderer {
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e){e.Graphics.Clear(Color.Black);}
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
+            e.Graphics.FillRectangle(e.Item.Selected?Brushes.DarkSlateGray:Brushes.Black,new Rectangle(Point.Empty,e.Item.Size));
+        }
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
+            e.TextColor=Color.White;base.OnRenderItemText(e);
+        }
+    }
     int mod=3,key=77,hot,zoom=90;
     float scale;
     int D(int n){return (int)Math.Round(n*scale);}
@@ -114,6 +176,7 @@ class Messengur : Form {
             else if(v.Length>=13){
                 if(flags.Contains(v[2]) && codes.Contains(v[7])){mod=v[2];key=v[7];}
                 floating=v[8]==1;hiddenStart=v[9]==1;
+                if(v.Length>13 && v[13]>=0 && v[13]<=2)theme=v[13];
                 bubble.Place(new Point(v[10],v[11])); zoom=Math.Min(125,Math.Max(70,v[12]));
             }
         }catch(Exception){}
@@ -138,6 +201,8 @@ class Messengur : Form {
         tray.Icon=Icon;tray.ContextMenuStrip=bubble.ContextMenuStrip=menu;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Toggle();};
         tray.Visible=true;
+        themeTimer.Tick+=(s,e)=>{if(theme==0 && WindowsDark()!=oled)SetTheme();};
+        SetTheme();
         Shown+=(s,e)=>{
             Bind(mod,key); StartWeb();
             if(hiddenStart && Environment.GetCommandLineArgs().Contains("--startup"))HideChat();
@@ -152,7 +217,7 @@ class Messengur : Form {
             Save();
             if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideChat();}
         };
-        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);tray.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
+        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);themeTimer.Dispose();tray.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
     }
     Button Tool(int i,string glyph,string label,Action action){
         var b=new Button{Text=glyph,AccessibleName=label,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe MDL2 Assets",10),Cursor=Cursors.Hand};
@@ -162,14 +227,14 @@ class Messengur : Form {
         if(i<0)b.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         b.Click+=(s,e)=>action(); tip.SetToolTip(b,label);bar.Controls.Add(b);return b;
     }
-    void PaintPin(){pin.BackColor=TopMost?Color.FromArgb(209,232,255):paper;pin.ForeColor=TopMost?Blue:ForeColor;}
+    void PaintPin(){pin.BackColor=TopMost?(oled?Blue:Color.FromArgb(209,232,255)):bar.BackColor;pin.ForeColor=TopMost&&!oled?Blue:ForeColor;}
     void MaximizeChat(){
         MaximizedBounds=Screen.FromControl(this).WorkingArea;
         WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
     }
     void Save(){
         var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
-        try{File.WriteAllLines(Config,new[]{TopMost?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom}.Select(i=>i.ToString()).ToArray());}
+        try{File.WriteAllLines(Config,new[]{TopMost?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme}.Select(i=>i.ToString()).ToArray());}
         catch(Exception ex){Debug.WriteLine(ex);}
     }
     bool Bind(int m,int k){
@@ -196,6 +261,7 @@ class Messengur : Form {
         if(Visible && WindowState!=FormWindowState.Minimized)HideChat();else Reveal();
     }
     protected override void WndProc(ref Message msg){
+        if(Wake!=0 && msg.Msg==Wake){if(dialog!=null)dialog.Activate();else Reveal();return;}
         if(msg.Msg==0x312 && hot!=0 && msg.WParam.ToInt32()==hot){Toggle();return;}
         base.WndProc(ref msg);
         if(msg.Msg==0x84 && WindowState==FormWindowState.Normal){
@@ -213,7 +279,7 @@ class Messengur : Form {
             f.Text="Ustawienia messengur";f.Font=Font;f.BackColor=paper;f.ForeColor=ForeColor;
             f.FormBorderStyle=FormBorderStyle.FixedDialog; f.ShowInTaskbar=false;
             f.MaximizeBox=f.MinimizeBox=false; f.StartPosition=FormStartPosition.CenterParent;
-            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(502),Screen.FromControl(this).WorkingArea.Height-D(60)));
+            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(546),Screen.FromControl(this).WorkingArea.Height-D(60)));
             Action<Control,int,int,int,int> add=(c,x,y,w,h)=>{c.SetBounds(D(x),D(y),D(w),D(h));f.Controls.Add(c);};
             Action<string,int> title=(txt,y)=>add(new Label{Text=txt,Font=new Font("Segoe UI Semibold",11),TextAlign=ContentAlignment.MiddleLeft},18,y,400,32);
             bool registered=false;
@@ -232,19 +298,23 @@ class Messengur : Form {
             var size=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
             for(int i=70;i<=125;i+=5)size.Items.Add(i+" %");
             size.SelectedIndex=(zoom-70)/5; add(size,303,302,118,32);
-            title("Pokaż lub ukryj messengur",341);
+            add(new Label{Text="Motyw",TextAlign=ContentAlignment.MiddleLeft},26,341,112,32);
+            var choice=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+            choice.Items.AddRange(new[]{"Zgodny z Windows","Jasny","Ciemny OLED • #000000"});
+            choice.SelectedIndex=theme;add(choice,154,343,267,32);
+            title("Pokaż lub ukryj messengur",385);
             var mods=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
             mods.Items.AddRange(combos);mods.SelectedIndex=Array.IndexOf(flags,mod);
             var letters=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
             letters.Items.AddRange(codes.Select(KeyName).ToArray());letters.SelectedIndex=Array.IndexOf(codes,key);
-            add(mods,18,381,205,32);add(letters,232,381,76,32);
+            add(mods,18,425,205,32);add(letters,232,425,76,32);
             var reset=new Button{Text="Domyślny",FlatStyle=FlatStyle.Flat,BackColor=Color.White};
             reset.FlatAppearance.BorderSize=0;reset.Click+=(s,e)=>{mods.SelectedIndex=0;letters.SelectedIndex=12;};
-            add(reset,318,379,110,30);
+            add(reset,318,423,110,30);
             var ok=new Button{Text="Zapisz",BackColor=Blue,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
             var cancel=new Button{Text="Anuluj",DialogResult=DialogResult.Cancel,BackColor=Color.White,FlatStyle=FlatStyle.Flat};
             cancel.FlatAppearance.BorderSize=ok.FlatAppearance.BorderSize=0;
-            add(cancel,184,445,115,36);add(ok,309,445,119,36);
+            add(cancel,184,489,115,36);add(ok,309,489,119,36);
             f.AcceptButton=ok;f.CancelButton=cancel;
             ok.Click+=(s,e)=>{
                 int oldM=mod,oldK=key;
@@ -258,9 +328,9 @@ class Messengur : Form {
                 }catch(Exception ex){Bind(oldM,oldK);MessageBox.Show(f,"Błąd autostartu. "+ex.Message);return;}
                 hiddenStart=quiet.Checked;floating=orb.Checked;TopMost=above.Checked;
                 compact=slim.Checked;zoom=70+size.SelectedIndex*5;
-                PaintPin();Save();ApplyView();f.Close();
+                theme=choice.SelectedIndex;SetTheme();Save();f.Close();
             };
-            try{f.ShowDialog(this);}finally{dialog=null;}
+            try{PaintOptions();f.ShowDialog(this);}finally{dialog=null;}
         }
     }
     static bool Allowed(Uri u){
@@ -276,6 +346,7 @@ class Messengur : Form {
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(folder,"Profile"));
             await web.EnsureCoreWebView2Async(env);
             var core=web.CoreWebView2;
+            BrowserTheme();
             core.Settings.AreHostObjectsAllowed=false;
             core.Settings.IsWebMessageEnabled=false;
             core.NavigationStarting+=(s,e)=>{
@@ -301,7 +372,7 @@ class Messengur : Form {
         if(web.IsDisposed || web.CoreWebView2==null)return;
         try{
             web.ZoomFactor=zoom/100.0;
-            await web.CoreWebView2.ExecuteScriptAsync(script.Replace("COMPACT_ENABLED",compact?"true":"false"));
+            await web.CoreWebView2.ExecuteScriptAsync(script.Replace("OLED_ENABLED",oled?"true":"false").Replace("COMPACT_ENABLED",compact?"true":"false"));
         }catch(InvalidOperationException){} catch(COMException){}
     }
 }
