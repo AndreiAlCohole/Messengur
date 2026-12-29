@@ -52,7 +52,7 @@ Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich.
 
 **Ręczna zmiana folderu**. Odepnij poprzedni widżet. Uruchom widget/remove.cmd ze starego folderu. Zamknij aplikację przez menu obok zegara i rozpakuj nowe wydanie do nowego folderu. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej. 
 
-**Korzystanie**. W ustawieniach włącz „Rozmowa w Win+W • podgląd i odpowiedzi” i zapisz. Otwórz wybrany czat w messengur, potem możesz ukryć okno. W panelu naciśnij Odśwież. Zobaczysz do czterech ostatnich widocznych fragmentów tekstowych. „Czaty” otwiera okno wyboru rozmowy. Sprawdź nagłówek przed wysłaniem. Wpisz do 500 znaków i naciśnij Wyślij. Jeśli Windows przekazuje przycisk bez pola tekstowego, wybierz Wyślij, aby wywołać osobne małe okno odpowiedzi. Jeśli aplikacja nie znajdzie przycisku na stronie, sprawdź szkic w Messengerze. Przed ponowną próbą sprawdź historię.
+**Korzystanie**. W ustawieniach włącz „Rozmowa w Win+W • podgląd i odpowiedzi” i zapisz. Otwórz wybrany czat w messengur, potem możesz ukryć okno. W panelu naciśnij Odśwież. Zobaczysz do czterech ostatnich widocznych fragmentów tekstowych. „Czaty” otwiera okno wyboru rozmowy. Sprawdź nagłówek przed wysłaniem. Wybierz „Odpowiedz” dla małego okna albo „Pisz tutaj” dla pola tekstowego w panelu. Możesz wpisać do 500 znaków. Gdy Windows nie przekaże tekstu po kliknięciu „Wyślij”, pojawi się osobne okno odpowiedzi. Jeśli aplikacja nie znajdzie przycisku na stronie, sprawdź szkic w Messengerze. Przed ponowną próbą sprawdź historię.
 
 **Prywatność**. Osoby widzące Twój panel Win+W mogą czytać podgląd i pisać z Twojego konta. Aplikacja komunikuje się lokalnie z widżetem, bez przenoszenia danych logowania. Windows może zachować ostatnią kartę. Aby schować podgląd, wyłącz funkcję, zapisz, odśwież kartę i odepnij ją. Odświeżenie zastępuje także niezapisany tekst w widżecie.
 
@@ -68,3 +68,8 @@ Kompilację komponentu sprawdzono dla win-x64. Rejestracja, widok Facebooka, wys
 
 - **Błąd String.Split podczas sprawdzania aktualizacji**. Zamknij poprzednią wersję przez „Zakończ” obok zegara i ręcznie zastąp messengur.exe plikiem z wersji 1.2.2. Po uruchomieniu wybierz „Sprawdź teraz”.
 - **Błąd 0x80073CFF podczas rejestracji widżetu**. Windows blokuje lokalną rejestrację niepodpisanego pakietu. Jeśli chcesz zainstalować dodatek na własnym komputerze, uruchom widget/install.cmd i wybierz T, aby otworzyć ustawienia Windows. Wyszukaj „Tryb dewelopera”, włącz go i ponów rejestrację. Skrypt nie zmienia zasad systemu. Jeśli ustawienie jest zablokowane przez organizację, skontaktuj się z administratorem. Do korzystania z samego komunikatora możesz pominąć ten krok.
+
+
+## Diagnostyka ładowania Win+W od wersji 1.4.1
+
+Jeśli po aktualizacji widzisz błąd ładowania, uruchom messengur, wybierz czat i ponów ładowanie w Win+W. Uruchom widget/WinW.cmd z bieżącego katalogu. Sprawdź wersję pakietu i ostatnie wpisy dziennika. Rejestrację oraz odświeżenie panelu możesz pominąć klawiszem N. Dziennik w LocalState pakietu zawiera czas, etap, typ wyjątku i kod błędu bez treści rozmów. Wpis „card OK” oznacza przyjęcie aktualizacji przez API, a nie potwierdzenie wyświetlenia karty. Jeśli panel zgłasza błąd wyłącznie po kliknięciu „Pisz tutaj”, wróć do podstawowej karty i użyj „Odpowiedz”.
