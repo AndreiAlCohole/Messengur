@@ -1,0 +1,307 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+using System.Drawing.Drawing2D;
+using System.Linq;
+
+class Switch : CheckBox {
+    public Switch(string label,bool value){
+        Text=label; Checked=value; Cursor=Cursors.Hand; BackColor=Color.White;
+        SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        var g=e.Graphics; g.Clear(BackColor); g.SmoothingMode=SmoothingMode.AntiAlias;
+        int h=Height/2,x=Width-2*h-12,y=(Height-h)/2;
+        var ink=Checked?Messengur.Blue:Color.FromArgb(130,139,151);
+        using(var b=new SolidBrush(ink)){
+            g.FillEllipse(b,x,y,h,h);g.FillRectangle(b,x+h/2,y,h+1,h);g.FillEllipse(b,x+h,y,h,h);
+        }
+        int p=h/6; g.FillEllipse(Brushes.White,x+(Checked?h:0)+p,y+p,h-2*p,h-2*p);
+        TextRenderer.DrawText(g,Text,Font,new Rectangle(10,0,x-12,Height),ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+        if(Focused)ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+    }
+}
+class Bubble : Form {
+    Point origin,start;
+    bool moved;
+    public Action Open,Done;
+    protected override bool ShowWithoutActivation {get{return true;}}
+    public Bubble(Icon icon,int size){
+        FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; TopMost=true;
+        StartPosition=FormStartPosition.Manual; Size=new Size(size,size);
+        BackColor=Messengur.Blue; Cursor=Cursors.Hand; DoubleBuffered=true;
+        using(var path=new GraphicsPath()){path.AddEllipse(ClientRectangle); Region=new Region(path);}
+        Paint+=(s,e)=>e.Graphics.DrawIcon(icon,ClientRectangle);
+        MouseDown+=(s,e)=>{origin=MousePosition;start=Location;moved=false;};
+        MouseMove+=(s,e)=>{
+            if(e.Button!=MouseButtons.Left)return;
+            var d=Point.Subtract(MousePosition,new Size(origin));
+            if(!moved && Math.Abs(d.X)+Math.Abs(d.Y)<5)return;
+            moved=true; Place(Point.Add(start,new Size(d)));
+        };
+        MouseUp+=(s,e)=>{if(e.Button==MouseButtons.Left){if(moved)Done();else Open();}};
+    }
+    public void Place(Point p){
+        var r=Screen.FromPoint(p).WorkingArea;
+        Location=new Point(Math.Max(r.Left,Math.Min(r.Right-Width,p.X)),Math.Max(r.Top,Math.Min(r.Bottom-Height,p.Y)));
+    }
+}
+class Messengur : Form {
+    const string Home="https://www.facebook.com/messages/";
+    readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskChat");
+    readonly WebView2 web=new WebView2();
+    readonly NotifyIcon tray=new NotifyIcon();
+    bool exiting;
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
+    [STAThread] static void Main(){
+        SetProcessDPIAware();
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using(var mutex=new System.Threading.Mutex(false,@"Local\DeskChat_1")){
+            if(!mutex.WaitOne(0)){ MessageBox.Show("messengur już działa. Kliknij ikonę obok zegara."); return; }
+            Application.Run(new Messengur());
+        }
+    }
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+    public static Color Blue=Color.FromArgb(0,100,182);
+    static Color paper=Color.FromArgb(243,246,250);
+    readonly ToolTip tip=new ToolTip();
+    readonly Panel bar=new Panel();
+    Button pin,max;
+    Bubble bubble;
+    Form dialog;
+    bool compact=true,floating=false,hiddenStart=true;
+    int mod=3,key=77,hot,zoom=90;
+    float scale;
+    int D(int n){return (int)Math.Round(n*scale);}
+    string Config{get{return Path.Combine(folder,"preferences2.txt");}}
+    const string RunPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
+    string Command{get{return "\""+Application.ExecutablePath+"\" --startup";}}
+    static readonly string[] combos={"Ctrl + Alt","Ctrl + Shift","Alt + Shift","Ctrl + Alt + Shift"};
+    static readonly int[] flags={3,6,5,7};
+    static readonly int[] codes=Enumerable.Range(65,26).Concat(Enumerable.Range(48,10)).Concat(Enumerable.Range(112,11)).ToArray();
+    static string KeyName(int k){return k<112?((char)k).ToString():"F"+(k-111);}
+    string Shortcut{get{return combos[Array.IndexOf(flags,mod)]+" + "+KeyName(key);}}
+    Messengur(){
+        using(var g=CreateGraphics())scale=g.DpiX/96f;
+        Text="messengur"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Font=new Font("Segoe UI",10); ForeColor=Color.FromArgb(28,38,53);
+        FormBorderStyle=FormBorderStyle.None; BackColor=Color.FromArgb(209,217,227);
+        Padding=new Padding(D(4)); StartPosition=FormStartPosition.CenterScreen;
+        MinimumSize=new Size(D(344),D(320)); Size=new Size(D(740),D(610));
+        Directory.CreateDirectory(folder);
+        bubble=new Bubble(Icon,D(50)){Open=Toggle,Done=Save};
+        var a=Screen.PrimaryScreen.WorkingArea;
+        bubble.Place(new Point(a.Right-D(68),a.Bottom-D(128)));
+        try{
+            bool old=!File.Exists(Config);
+            var v=File.ReadAllLines(old?Path.Combine(folder,"preferences.txt"):Config).Select(int.Parse).ToArray();
+            TopMost=v[0]==1; compact=v[1]==1;
+            var r=new Rectangle(v[3],v[4],v[5],v[6]);
+            if(Screen.FromRectangle(r).WorkingArea.Contains(r)){StartPosition=FormStartPosition.Manual; Bounds=r;}
+            if(old){if(v[2]==1)mod=6;if(v[2]==2)key=74;}
+            else if(v.Length>=13){
+                if(flags.Contains(v[2]) && codes.Contains(v[7])){mod=v[2];key=v[7];}
+                floating=v[8]==1;hiddenStart=v[9]==1;
+                bubble.Place(new Point(v[10],v[11])); zoom=Math.Min(125,Math.Max(70,v[12]));
+            }
+        }catch(Exception){}
+        bar.BackColor=paper; bar.Dock=DockStyle.Top; bar.Height=D(35);
+        bar.MouseDown+=(s,e)=>{
+            if(e.Button!=MouseButtons.Left)return;
+            if(e.Clicks==2){MaximizeChat();return;}
+            if(WindowState==FormWindowState.Normal){ReleaseCapture(); SendMessage(Handle,0xA1,(IntPtr)2,IntPtr.Zero);}
+        };
+        Tool(0,"\uE8BD","Rozmowy",()=>{if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(Home);});
+        pin=Tool(1,"\uE718","Zawsze na wierzchu",()=>{TopMost=!TopMost;PaintPin();Save();});
+        PaintPin();
+        Tool(2,"\uE713","Ustawienia",Options);
+        Tool(-3,"\uE921","Minimalizuj",()=>WindowState=FormWindowState.Minimized);
+        max=Tool(-2,"\uE922","Maksymalizuj lub przywróć",MaximizeChat);
+        Tool(-1,"\uE8BB","Ukryj",HideChat);
+        web.Dock=DockStyle.Fill; Controls.Add(web); Controls.Add(bar);
+        var menu=new ContextMenuStrip();
+        menu.Items.Add("Pokaż / ukryj",null,(s,e)=>Toggle());
+        menu.Items.Add("Ustawienia",null,(s,e)=>Options());
+        menu.Items.Add("Zakończ",null,(s,e)=>{exiting=true;Close();});
+        tray.Icon=Icon;tray.ContextMenuStrip=bubble.ContextMenuStrip=menu;
+        tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Toggle();};
+        tray.Visible=true;
+        Shown+=(s,e)=>{
+            Bind(mod,key); StartWeb();
+            if(hiddenStart && Environment.GetCommandLineArgs().Contains("--startup"))HideChat();
+        };
+        Resize+=(s,e)=>{
+            if(max==null)return;
+            max.Text=WindowState==FormWindowState.Maximized?"\uE923":"\uE922";
+            UpdateBubble();
+        };
+        ResizeEnd+=(s,e)=>Save();
+        FormClosing+=(s,e)=>{
+            Save();
+            if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideChat();}
+        };
+        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);tray.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
+    }
+    Button Tool(int i,string glyph,string label,Action action){
+        var b=new Button{Text=glyph,AccessibleName=label,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe MDL2 Assets",10),Cursor=Cursors.Hand};
+        b.FlatAppearance.BorderSize=0;
+        b.FlatAppearance.MouseOverBackColor=i==-1?Color.MistyRose:Color.FromArgb(221,232,245);
+        b.SetBounds(i<0?bar.Width+i*D(38):i*D(38),0,D(38),bar.Height);
+        if(i<0)b.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        b.Click+=(s,e)=>action(); tip.SetToolTip(b,label);bar.Controls.Add(b);return b;
+    }
+    void PaintPin(){pin.BackColor=TopMost?Color.FromArgb(209,232,255):paper;pin.ForeColor=TopMost?Blue:ForeColor;}
+    void MaximizeChat(){
+        MaximizedBounds=Screen.FromControl(this).WorkingArea;
+        WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
+    }
+    void Save(){
+        var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+        try{File.WriteAllLines(Config,new[]{TopMost?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom}.Select(i=>i.ToString()).ToArray());}
+        catch(Exception ex){Debug.WriteLine(ex);}
+    }
+    bool Bind(int m,int k){
+        if(hot!=0 && mod==m && key==k)return true;
+        int n=hot==1?2:1;
+        if(!RegisterHotKey(Handle,n,(uint)m|0x4000u,(uint)k)){
+            if(hot==0)tray.Text="messengur • brak skrótu";
+            MessageBox.Show(dialog??this,"Ten skrót jest zajęty. Wybierz inny w ustawieniach.","messengur");return false;
+        }
+        if(hot!=0)UnregisterHotKey(Handle,hot);
+        hot=n;mod=m;key=k;tray.Text="messengur • "+Shortcut;return true;
+    }
+    void UpdateBubble(){
+        if(bubble==null||bubble.IsDisposed)return;
+        if(floating && (!Visible||WindowState==FormWindowState.Minimized))bubble.Show();else bubble.Hide();
+    }
+    void HideChat(){Save();Hide();UpdateBubble();}
+    void Reveal(){
+        Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        UpdateBubble();Activate();SetForegroundWindow(Handle);web.Focus();
+    }
+    void Toggle(){
+        if(dialog!=null){dialog.Activate();return;}
+        if(Visible && WindowState!=FormWindowState.Minimized)HideChat();else Reveal();
+    }
+    protected override void WndProc(ref Message msg){
+        if(msg.Msg==0x312 && hot!=0 && msg.WParam.ToInt32()==hot){Toggle();return;}
+        base.WndProc(ref msg);
+        if(msg.Msg==0x84 && WindowState==FormWindowState.Normal){
+            Point p=PointToClient(MousePosition);int d=Padding.Left;
+            bool l=p.X<d,r=p.X>=Width-d,t=p.Y<d,b=p.Y>=Height-d;
+            int edge=t?(l?13:r?14:12):b?(l?16:r?17:15):l?10:r?11:0;
+            if(edge>0)msg.Result=(IntPtr)edge;
+        }
+    }
+    void Options(){
+        if(dialog!=null){dialog.Activate();return;}
+        Reveal();
+        using(var f=new Form()){
+            dialog=f;
+            f.Text="Ustawienia messengur";f.Font=Font;f.BackColor=paper;f.ForeColor=ForeColor;
+            f.FormBorderStyle=FormBorderStyle.FixedDialog; f.ShowInTaskbar=false;
+            f.MaximizeBox=f.MinimizeBox=false; f.StartPosition=FormStartPosition.CenterParent;
+            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(502),Screen.FromControl(this).WorkingArea.Height-D(60)));
+            Action<Control,int,int,int,int> add=(c,x,y,w,h)=>{c.SetBounds(D(x),D(y),D(w),D(h));f.Controls.Add(c);};
+            Action<string,int> title=(txt,y)=>add(new Label{Text=txt,Font=new Font("Segoe UI Semibold",11),TextAlign=ContentAlignment.MiddleLeft},18,y,400,32);
+            bool registered=false;
+            try{registered=string.Equals(Registry.GetValue(@"HKEY_CURRENT_USER\"+RunPath,"messengur",null) as string,Command,StringComparison.OrdinalIgnoreCase);}catch(Exception){}
+            var run=new Switch("Uruchamiaj przy logowaniu do Windows",registered);
+            var quiet=new Switch("Po autostarcie ukryj okno",hiddenStart);
+            var orb=new Switch("Pływająca ikona po ukryciu",floating);
+            var above=new Switch("Zawsze na wierzchu",TopMost);
+            var slim=new Switch("Tylko czaty • zmniejsz marginesy",compact);
+            quiet.Enabled=registered;run.CheckedChanged+=(s,e)=>quiet.Enabled=run.Checked;
+            title("Uruchamianie i okno",10);
+            add(run,18,46,410,40);add(quiet,18,88,410,40);add(orb,18,130,410,40);add(above,18,172,410,40);
+            title("Widok rozmów",219);
+            add(slim,18,254,410,40);
+            add(new Label{Text="Powiększenie",TextAlign=ContentAlignment.MiddleLeft},26,300,220,32);
+            var size=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+            for(int i=70;i<=125;i+=5)size.Items.Add(i+" %");
+            size.SelectedIndex=(zoom-70)/5; add(size,303,302,118,32);
+            title("Pokaż lub ukryj messengur",341);
+            var mods=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+            mods.Items.AddRange(combos);mods.SelectedIndex=Array.IndexOf(flags,mod);
+            var letters=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+            letters.Items.AddRange(codes.Select(KeyName).ToArray());letters.SelectedIndex=Array.IndexOf(codes,key);
+            add(mods,18,381,205,32);add(letters,232,381,76,32);
+            var reset=new Button{Text="Domyślny",FlatStyle=FlatStyle.Flat,BackColor=Color.White};
+            reset.FlatAppearance.BorderSize=0;reset.Click+=(s,e)=>{mods.SelectedIndex=0;letters.SelectedIndex=12;};
+            add(reset,318,379,110,30);
+            var ok=new Button{Text="Zapisz",BackColor=Blue,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+            var cancel=new Button{Text="Anuluj",DialogResult=DialogResult.Cancel,BackColor=Color.White,FlatStyle=FlatStyle.Flat};
+            cancel.FlatAppearance.BorderSize=ok.FlatAppearance.BorderSize=0;
+            add(cancel,184,445,115,36);add(ok,309,445,119,36);
+            f.AcceptButton=ok;f.CancelButton=cancel;
+            ok.Click+=(s,e)=>{
+                int oldM=mod,oldK=key;
+                if(!Bind(flags[mods.SelectedIndex],codes[letters.SelectedIndex]))return;
+                try{
+                    if(registered!=run.Checked){
+                        using(var rk=Registry.CurrentUser.CreateSubKey(RunPath)){
+                            if(run.Checked)rk.SetValue("messengur",Command);else rk.DeleteValue("messengur",false);
+                        }
+                    }
+                }catch(Exception ex){Bind(oldM,oldK);MessageBox.Show(f,"Błąd autostartu. "+ex.Message);return;}
+                hiddenStart=quiet.Checked;floating=orb.Checked;TopMost=above.Checked;
+                compact=slim.Checked;zoom=70+size.SelectedIndex*5;
+                PaintPin();Save();ApplyView();f.Close();
+            };
+            try{f.ShowDialog(this);}finally{dialog=null;}
+        }
+    }
+    static bool Allowed(Uri u){
+        return u.Scheme=="https" && u.IsDefaultPort && (u.Host=="www.facebook.com" || u.Host=="facebook.com" || u.Host=="m.facebook.com" || u.Host=="accountscenter.facebook.com");
+    }
+    static void External(Uri u){
+        if(u.Scheme=="https" || u.Scheme=="http")
+            try{Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});}
+            catch(Exception){MessageBox.Show("Nie udało się otworzyć linku w przeglądarce.");}
+    }
+    async void StartWeb(){
+        try{
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(folder,"Profile"));
+            await web.EnsureCoreWebView2Async(env);
+            var core=web.CoreWebView2;
+            core.Settings.AreHostObjectsAllowed=false;
+            core.Settings.IsWebMessageEnabled=false;
+            core.NavigationStarting+=(s,e)=>{
+                Uri u;
+                if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)){e.Cancel=true;return;}
+                if(!Allowed(u)){e.Cancel=true; if(e.IsUserInitiated)External(u);}
+            };
+            core.NewWindowRequested+=(s,e)=>{
+                e.Handled=true;
+                Uri u;
+                if(e.IsUserInitiated && Uri.TryCreate(e.Uri,UriKind.Absolute,out u))External(u);
+            };
+            core.SourceChanged+=(s,e)=>ApplyView();
+            core.NavigationCompleted+=(s,e)=>ApplyView();
+            core.DOMContentLoaded+=(s,e)=>ApplyView();
+            core.Navigate(Home);
+        }catch(Exception ex){
+            if(!IsDisposed)MessageBox.Show(this,"Nie udało się uruchomić widoku. Sprawdź Microsoft Edge WebView2 Runtime.\n"+ex.Message,"messengur");
+        }
+    }
+    static readonly string script=new StreamReader(typeof(Messengur).Assembly.GetManifestResourceStream("compact.js")).ReadToEnd();
+    async void ApplyView(){
+        if(web.IsDisposed || web.CoreWebView2==null)return;
+        try{
+            web.ZoomFactor=zoom/100.0;
+            await web.CoreWebView2.ExecuteScriptAsync(script.Replace("COMPACT_ENABLED",compact?"true":"false"));
+        }catch(InvalidOperationException){} catch(COMException){}
+    }
+}
