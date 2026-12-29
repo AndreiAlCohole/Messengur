@@ -87,6 +87,7 @@ partial class Messengur : Form {
     Button pin,max;
     Bubble bubble;
     Form dialog;
+    bool pinned;
     bool compact=true,floating=false,hiddenStart=true;
     int theme;
     bool oled;
@@ -97,22 +98,43 @@ partial class Messengur : Form {
             return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
         }catch(Exception){return false;}
     }
+    static void Round(Control c,int radius){
+        int w=c.Width,h=c.Height;
+        if(w<=1 || h<=1)return;
+        int d=Math.Min(Math.Min(w,h),radius*2);
+        if(d<=0){c.Region=null;return;}
+        using(var path=new GraphicsPath()){
+            path.AddArc(0,0,d,d,180,90);
+            path.AddArc(w-d,0,d,d,270,90);
+            path.AddArc(w-d,h-d,d,d,0,90);
+            path.AddArc(0,h-d,d,d,90,90);
+            path.CloseFigure();
+            c.Region=new Region(path);
+        }
+    }
+    void WindowCorners(){
+        if(WindowState==FormWindowState.Minimized)return;
+        Round(this,WindowState==FormWindowState.Maximized?0:D(13));
+    }
     void PaintOptions(){
         if(dialog==null || dialog.IsDisposed)return;
         dialog.BackColor=oled?Color.Black:paper;
         dialog.ForeColor=ForeColor;
         int dark=oled?1:0;
         if(DwmSetWindowAttribute(dialog.Handle,20,ref dark,4)!=0)DwmSetWindowAttribute(dialog.Handle,19,ref dark,4);
+        int corners=2;
+        DwmSetWindowAttribute(dialog.Handle,33,ref corners,4);
         int caption=oled?0:-1;
         DwmSetWindowAttribute(dialog.Handle,35,ref caption,4);
         foreach(Control item in dialog.Controls){
+            if(item is Button || item is Switch || item is ComboBox)Round(item,D(8));
             if(item==dialog.AcceptButton)continue;
             item.ForeColor=ForeColor;
-            item.BackColor=oled?Color.Black:(item is Label?paper:Color.White);
+            item.BackColor=oled?(item is Label?Color.Black:Color.FromArgb(21,21,23)):(item is Label?paper:Color.White);
             var btn=item as Button;
             if(btn!=null)btn.FlatAppearance.MouseOverBackColor=oled?Color.FromArgb(32,32,32):Color.AliceBlue;
             var combo=item as ComboBox;
-            if(combo!=null)combo.FlatStyle=FlatStyle.Flat;
+            if(combo!=null){combo.FlatStyle=FlatStyle.Flat;Round(combo,D(7));}
         }
     }
     void BrowserTheme(){
@@ -172,7 +194,7 @@ partial class Messengur : Form {
         try{
             bool old=!File.Exists(Config);
             var v=File.ReadAllLines(old?Path.Combine(folder,"preferences.txt"):Config).Select(int.Parse).ToArray();
-            TopMost=v[0]==1; compact=v[1]==1;
+            TopMost=pinned=v[0]==1; compact=v[1]==1;
             var r=new Rectangle(v[3],v[4],v[5],v[6]);
             if(Screen.FromRectangle(r).WorkingArea.Contains(r)){StartPosition=FormStartPosition.Manual; Bounds=r;}
             if(old){if(v[2]==1)mod=6;if(v[2]==2)key=74;}
@@ -191,7 +213,7 @@ partial class Messengur : Form {
             if(WindowState==FormWindowState.Normal){ReleaseCapture(); SendMessage(Handle,0xA1,(IntPtr)2,IntPtr.Zero);}
         };
         Tool(0,"\uE8BD","Rozmowy",()=>{if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(Home);});
-        pin=Tool(1,"\uE718","Zawsze na wierzchu",()=>{TopMost=!TopMost;PaintPin();Save();});
+        pin=Tool(1,"\uE718","Zawsze na wierzchu",()=>{TopMost=pinned=!pinned;PaintPin();Save();});
         PaintPin();
         Tool(2,"\uE713","Ustawienia",Options);
         Tool(-3,"\uE921","Minimalizuj",()=>WindowState=FormWindowState.Minimized);
@@ -208,11 +230,12 @@ partial class Messengur : Form {
         themeTimer.Tick+=(s,e)=>{if(theme==0 && WindowsDark()!=oled)SetTheme();};
         SetTheme();
         Shown+=(s,e)=>{
-            Bind(mod,key); StartWeb(); InitUpdates();
+            WindowCorners(); Bind(mod,key); StartWeb(); InitUpdates();
             if(hiddenStart && Environment.GetCommandLineArgs().Contains("--startup"))HideChat();
         };
         Resize+=(s,e)=>{
             if(max==null)return;
+            WindowCorners();
             max.Text=WindowState==FormWindowState.Maximized?"\uE923":"\uE922";
             UpdateBubble();
         };
@@ -227,18 +250,19 @@ partial class Messengur : Form {
         var b=new Button{Text=glyph,AccessibleName=label,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe MDL2 Assets",10),Cursor=Cursors.Hand};
         b.FlatAppearance.BorderSize=0;
         b.FlatAppearance.MouseOverBackColor=i==-1?Color.MistyRose:Color.FromArgb(221,232,245);
-        b.SetBounds(i<0?bar.Width+i*D(38):i*D(38),0,D(38),bar.Height);
+        b.SetBounds((i<0?bar.Width+i*D(38):i*D(38))+D(2),D(3),D(34),bar.Height-D(6));
+        Round(b,D(8));
         if(i<0)b.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         b.Click+=(s,e)=>action(); tip.SetToolTip(b,label);bar.Controls.Add(b);return b;
     }
-    void PaintPin(){pin.BackColor=TopMost?(oled?Blue:Color.FromArgb(209,232,255)):bar.BackColor;pin.ForeColor=TopMost&&!oled?Blue:ForeColor;}
+    void PaintPin(){pin.BackColor=pinned?(oled?Blue:Color.FromArgb(209,232,255)):bar.BackColor;pin.ForeColor=pinned&&!oled?Blue:ForeColor;}
     void MaximizeChat(){
         MaximizedBounds=Screen.FromControl(this).WorkingArea;
         WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
     }
     void Save(){
         var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
-        try{File.WriteAllLines(Config,new[]{TopMost?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0}.Select(i=>i.ToString()).ToArray());}
+        try{File.WriteAllLines(Config,new[]{pinned?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0}.Select(i=>i.ToString()).ToArray());}
         catch(Exception ex){Debug.WriteLine(ex);}
     }
     bool Bind(int m,int k){
@@ -261,11 +285,11 @@ partial class Messengur : Form {
         UpdateBubble();Activate();SetForegroundWindow(Handle);web.Focus();
     }
     void Toggle(){
-        if(dialog!=null){dialog.Activate();return;}
+        if(dialog!=null){FocusOptions();return;}
         if(Visible && WindowState!=FormWindowState.Minimized)HideChat();else Reveal();
     }
     protected override void WndProc(ref Message msg){
-        if(Wake!=0 && msg.Msg==Wake){if(dialog!=null)dialog.Activate();else Reveal();return;}
+        if(Wake!=0 && msg.Msg==Wake){if(dialog!=null)FocusOptions();else Reveal();return;}
         if(msg.Msg==0x312 && hot!=0 && msg.WParam.ToInt32()==hot){Toggle();return;}
         base.WndProc(ref msg);
         if(msg.Msg==0x84 && WindowState==FormWindowState.Normal){
@@ -275,23 +299,40 @@ partial class Messengur : Form {
             if(edge>0)msg.Result=(IntPtr)edge;
         }
     }
+    void FocusOptions(){
+        var f=dialog;
+        if(f==null || f.IsDisposed || !f.Visible || !f.Enabled)return;
+        f.BringToFront();
+        f.Activate();
+        SetForegroundWindow(f.Handle);
+    }
     void Options(){
-        if(dialog!=null){dialog.Activate();return;}
+        if(dialog!=null){FocusOptions();return;}
         Reveal();
         using(var f=new Form()){
             dialog=f;
             f.Text="Ustawienia messengur";f.Font=Font;f.BackColor=paper;f.ForeColor=ForeColor;
             f.FormBorderStyle=FormBorderStyle.FixedDialog; f.ShowInTaskbar=false;
-            f.MaximizeBox=f.MinimizeBox=false; f.StartPosition=FormStartPosition.CenterParent;
+            f.MaximizeBox=f.MinimizeBox=false; f.StartPosition=FormStartPosition.Manual;
             f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(630),Screen.FromControl(this).WorkingArea.Height-D(60)));
-            Action<Control,int,int,int,int> add=(c,x,y,w,h)=>{c.SetBounds(D(x),D(y),D(w),D(h));f.Controls.Add(c);};
+            var work=Screen.FromControl(this).WorkingArea;
+            f.Location=new Point(Math.Max(work.Left,Math.Min(work.Right-f.Width,Left+(Width-f.Width)/2)),
+                                 Math.Max(work.Top,Math.Min(work.Bottom-f.Height,Top+(Height-f.Height)/2)));
+            MouseEventHandler drag=(s,e)=>{
+                if(e.Button!=MouseButtons.Left)return;
+                ReleaseCapture();
+                SendMessage(f.Handle,0xA1,(IntPtr)2,IntPtr.Zero);
+            };
+            f.MouseDown+=drag;
+            f.Shown+=(s,e)=>{f.TopMost=pinned;FocusOptions();};
+            Action<Control,int,int,int,int> add=(c,x,y,w,h)=>{c.SetBounds(D(x),D(y),D(w),D(h));f.Controls.Add(c);if(c is Label)c.MouseDown+=drag;};
             Action<string,int> title=(txt,y)=>add(new Label{Text=txt,Font=new Font("Segoe UI Semibold",11),TextAlign=ContentAlignment.MiddleLeft},18,y,400,32);
             bool registered=false;
             try{registered=string.Equals(Registry.GetValue(@"HKEY_CURRENT_USER\"+RunPath,"messengur",null) as string,Command,StringComparison.OrdinalIgnoreCase);}catch(Exception){}
             var run=new Switch("Uruchamiaj przy logowaniu do Windows",registered);
             var quiet=new Switch("Po autostarcie ukryj okno",hiddenStart);
             var orb=new Switch("Pływająca ikona po ukryciu",floating);
-            var above=new Switch("Zawsze na wierzchu",TopMost);
+            var above=new Switch("Zawsze na wierzchu",pinned);
             var slim=new Switch("Tylko czaty • zmniejsz marginesy",compact);
             quiet.Enabled=registered;run.CheckedChanged+=(s,e)=>quiet.Enabled=run.Checked;
             title("Uruchamianie i okno",10);
@@ -334,12 +375,22 @@ partial class Messengur : Form {
                         }
                     }
                 }catch(Exception ex){Bind(oldM,oldK);MessageBox.Show(f,"Błąd autostartu. "+ex.Message);return;}
-                hiddenStart=quiet.Checked;floating=orb.Checked;TopMost=above.Checked;
+                hiddenStart=quiet.Checked;floating=orb.Checked;pinned=above.Checked;
                 compact=slim.Checked;zoom=70+size.SelectedIndex*5;
                 ConfigureUpdates(auto.Checked);
                 theme=choice.SelectedIndex;SetTheme();Save();f.Close();
             };
-            try{PaintOptions();f.ShowDialog(this);}finally{dialog=null;}
+            try{
+                // Suspend the chat pin for the entire modal session, including its child dialogs.
+                TopMost=false;
+                f.Owner=this;
+                f.TopMost=pinned;
+                PaintOptions();
+                f.ShowDialog(this);
+            }finally{
+                dialog=null;
+                if(!IsDisposed){TopMost=pinned;PaintPin();}
+            }
         }
     }
     static bool Allowed(Uri u){

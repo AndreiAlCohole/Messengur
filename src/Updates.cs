@@ -9,8 +9,9 @@ using CancellationToken=System.Threading.CancellationToken;
 using CancellationTokenSource=System.Threading.CancellationTokenSource;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyFileVersion("1.2.1.0")]
 
 static class Updates {
     const string Root="https://raw.githubusercontent.com/AndreiAlCohole/Messengur/main/";
@@ -19,6 +20,17 @@ static class Updates {
         using(var alg=SHA256.Create())return BitConverter.ToString(alg.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
     }
     static byte[] Fetch(string name,int max,CancellationToken cancel){
+        // SystemDefault is zero even when compiling against older reference assemblies.
+        ServicePointManager.SecurityProtocol=(SecurityProtocolType)0;
+        try{return Request(name,max,cancel);}
+        catch(WebException ex){
+            if(ex.Status!=WebExceptionStatus.SecureChannelFailure || cancel.IsCancellationRequested)throw;
+            ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+            try{return Request(name,max,cancel);}
+            finally{ServicePointManager.SecurityProtocol=(SecurityProtocolType)0;}
+        }
+    }
+    static byte[] Request(string name,int max,CancellationToken cancel){
         var req=(HttpWebRequest)WebRequest.Create(Root+name);
         req.AllowAutoRedirect=false;
         req.Timeout=req.ReadWriteTimeout=15000;
@@ -128,7 +140,13 @@ partial class Messengur {
             if(data!=null)tray.ShowBalloonTip(5000,"messengur","Aktualizacja zostanie zainstalowana po wybraniu Zakończ.",ToolTipIcon.Info);
             if(manual)MessageBox.Show(dialog??this,data==null?"Wersja jest aktualna.":"Pobrano aktualizację. Wybierz Zakończ w menu ikony obok zegara i uruchom aplikację ponownie.","messengur");
         }catch(Exception ex){
-            if(manual && !IsDisposed)MessageBox.Show(dialog??this,"Nie udało się sprawdzić aktualizacji. "+ex.Message);
+            if(manual && !IsDisposed){
+                var err=ex as WebException;
+                string detail=ex.Message;
+                if(err!=null && (err.Status==WebExceptionStatus.SecureChannelFailure || err.Status==WebExceptionStatus.TrustFailure))
+                    detail="Nie udało się nawiązać bezpiecznego połączenia z raw.githubusercontent.com. Sprawdź datę i godzinę systemu oraz dostęp do tej domeny w sieci.\n\n"+err.Status;
+                MessageBox.Show(dialog??this,"Nie udało się sprawdzić aktualizacji.\n"+detail,"messengur");
+            }
         }finally{checking=false;if(!manual)background=null;source.Dispose();}
     }
     void InitUpdates(){

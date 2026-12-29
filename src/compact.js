@@ -32,16 +32,27 @@
   const css = document.createElement('style');
   css.textContent = `
     [role=banner]:not([role=main] *) {display:none!important}
-    body {--header-height:0px!important}
+    body {--header-height:0px!important;margin:0!important}
+    html[data-dc-fit],html[data-dc-fit] body {overflow:hidden!important;height:100dvh!important}
+    [data-dc-column] {margin-block:0!important;padding-block:0!important;
+      min-height:0!important;box-sizing:border-box!important;max-height:none!important;
+      height:var(--dc-height)!important;}
+    [data-dc-scroll] {scrollbar-width:thin!important;overscroll-behavior:contain}
+    [role=navigation] [role=row], [role=navigation] a[href*="/messages/"] {border-radius:14px!important}
+    [role=main] input[type=search], [role=navigation] input[type=search] {border-radius:24px!important}
     [data-dc-frame] {margin-block:0!important;padding-block:0!important;
       min-height:0!important;height:100dvh!important;max-height:100dvh!important;box-sizing:border-box!important}
     [data-dc-wide] {margin-inline:0!important;padding-inline:0!important;
       max-width:none!important;width:100%!important;border-radius:0!important;box-sizing:border-box!important}
   `;
   document.head.append(css);
-  let marked = [], timer;
+  let marked = [], timer, lastEditor;
   function clear() {
+    document.documentElement.removeAttribute('data-dc-fit');
     for(const node of marked) {
+      if(node.hasAttribute('data-dc-column'))node.style.removeProperty('--dc-height');
+      node.removeAttribute('data-dc-column');
+      node.removeAttribute('data-dc-scroll');
       node.removeAttribute('data-dc-frame');
       node.removeAttribute('data-dc-wide');
     }
@@ -53,7 +64,10 @@
     clear();
     const h = innerHeight, w = document.documentElement.clientWidth;
     const main = [...document.querySelectorAll('[role=main],main')].find(el=>el.offsetHeight>h*.6);
-    const editor = document.querySelector('[contenteditable=true][role=textbox]');
+    const editor = [...document.querySelectorAll('[contenteditable=true][role=textbox]')]
+      .filter(el=>el.offsetWidth && !el.closest('[role=dialog],[role=navigation]'))
+      .sort((a,b)=>b.getBoundingClientRect().top-a.getBoundingClientRect().top)[0];
+    lastEditor=editor;
     const changes = [];
     for(let n=main || editor; n && n!==document.body; n=n.parentElement) {
       const r=n.getBoundingClientRect();
@@ -68,10 +82,32 @@
       n.setAttribute('data-dc-frame','');
       if(wide)n.setAttribute('data-dc-wide','');
     }
+    if(!editor || editor.getBoundingClientRect().bottom<h*.5)return;
+    const column=[];
+    for(let n=editor.parentElement;n && n!==document.body;n=n.parentElement){
+      const r=n.getBoundingClientRect();
+      if(r.height<h*.62 || r.top>h*.25 || r.width<Math.min(220,w*.6))continue;
+      if(n.matches('[role=grid],[role=log]'))continue;
+      if(n.scrollHeight>n.clientHeight+1 && /auto|scroll/.test(getComputedStyle(n).overflowY)){
+        n.setAttribute('data-dc-scroll','');marked.push(n);
+      }
+      if(r.top>=-8 && r.bottom>=h*.72 && r.bottom<=h*1.35)column.push(n);
+    }
+    // Fit outer wrappers first, preserving space for the conversation header.
+    for(const n of column.reverse()){
+      const top=Math.max(0,n.getBoundingClientRect().top);
+      n.style.setProperty('--dc-height',Math.max(1,h-top)+'px');
+      n.setAttribute('data-dc-column','');marked.push(n);
+    }
+    const box=editor.getBoundingClientRect();
+    if(column.length && box.bottom<=h+1 && box.top>=h*.6){
+      document.documentElement.setAttribute('data-dc-fit','');
+    }
   }
   function refresh(){clearTimeout(timer); timer=setTimeout(fit,130);}
   const observer=new MutationObserver(()=>{
-    if(!marked.length || marked.some(n=>!n.isConnected))refresh();
+    if(!marked.length || marked.some(n=>!n.isConnected) || (lastEditor && !lastEditor.isConnected) ||
+       (!lastEditor && document.querySelector('[contenteditable=true][role=textbox]')))refresh();
   });
   observer.observe(document.documentElement,{childList:true,subtree:true});
   window.addEventListener('resize',refresh);
