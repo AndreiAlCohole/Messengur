@@ -142,8 +142,8 @@ partial class Messengur : Form {
     Button pin,max;
     Bubble bubble;
     Form dialog;
-    bool collapseOutside,collapsedToBubble,mouseHeld;
-    Button collapseButton;
+    bool collapseOutside,mouseHeld;
+    Button collapseButton,bubbleButton;
     readonly Timer outsideTimer=new Timer{Interval=40};
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
@@ -152,9 +152,17 @@ partial class Messengur : Form {
     void PaintCollapse(){
         collapseButton.BackColor=collapseOutside?(oled?Blue:Color.FromArgb(209,232,255)):bar.BackColor;
         collapseButton.ForeColor=collapseOutside&&!oled?Blue:ForeColor;
-        string label="Zwiń do dymku po kliknięciu poza oknem • "+(collapseOutside?"włączone":"wyłączone");
+        string label="Ukryj czat po kliknięciu poza oknem • "+(collapseOutside?"włączone":"wyłączone");
         tip.SetToolTip(collapseButton,label);
         collapseButton.AccessibleName=label;
+    }
+    void PaintBubbleButton(){
+        bubbleButton.BackColor=floating?(oled?Blue:Color.FromArgb(209,232,255)):bar.BackColor;
+        bubbleButton.ForeColor=floating&&!oled?Blue:ForeColor;
+        string label="Pływająca ikona • "+(floating?"włączona":"wyłączona");
+        bubbleButton.AccessibleName=label;
+        tip.SetToolTip(bubbleButton,label);
+        bubbleButton.Invalidate();
     }
     bool CanCollapse(){
         return collapseOutside && !exiting && !IsDisposed && Visible && Enabled &&
@@ -178,7 +186,6 @@ partial class Messengur : Form {
         outsideTimer.Stop();
         BeginInvoke(new Action(()=>{
             if(!CanCollapse() || ActiveForm==this)return;
-            collapsedToBubble=true;
             HideChat();
         }));
     }
@@ -252,7 +259,7 @@ partial class Messengur : Form {
         var menu=tray.ContextMenuStrip;
         menu.ShowImageMargin=false;menu.BackColor=bar.BackColor;menu.ForeColor=ForeColor;
         menu.Renderer=oled?(ToolStripRenderer)new DarkMenu():new ToolStripProfessionalRenderer();
-        PaintPin();PaintCollapse();PaintOptions();BrowserTheme();ApplyView();
+        PaintPin();PaintCollapse();PaintBubbleButton();PaintOptions();BrowserTheme();ApplyView();
         themeTimer.Enabled=theme==0;
     }
     class DarkMenu : ToolStripProfessionalRenderer {
@@ -331,6 +338,23 @@ partial class Messengur : Form {
                 g.FillEllipse(dot,3,3,6,6);
             }
         };
+        bubbleButton=Tool(4,"","Pływająca ikona",()=>{
+            floating=!floating;
+            PaintBubbleButton();UpdateBubble();Save();
+        });
+        bubbleButton.Paint+=(s,e)=>{
+            var g=e.Graphics;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.TranslateTransform(bubbleButton.ClientSize.Width/2f,bubbleButton.ClientSize.Height/2f);
+            g.ScaleTransform(scale,scale);
+            using(var line=new Pen(bubbleButton.ForeColor,1.5f))
+            using(var dot=new SolidBrush(bubbleButton.ForeColor)){
+                g.DrawEllipse(line,-8,-8,16,16);
+                if(floating){
+                    for(int i=-1;i<=1;i++)g.FillEllipse(dot,4*i-1,-1,2,2);
+                }else g.DrawLine(line,-7,7,7,-7);
+            }
+        };
         Tool(-3,"\uE921","Minimalizuj",()=>WindowState=FormWindowState.Minimized);
         max=Tool(-2,"\uE922","Maksymalizuj lub przywróć",MaximizeChat);
         Tool(-1,"\uE8BB","Ukryj",HideChat);
@@ -402,11 +426,10 @@ partial class Messengur : Form {
     }
     void UpdateBubble(){
         if(bubble==null||bubble.IsDisposed)return;
-        if((floating || collapsedToBubble) && (!Visible||WindowState==FormWindowState.Minimized))bubble.Show();else bubble.Hide();
+        if(floating && (!Visible||WindowState==FormWindowState.Minimized))bubble.Show();else bubble.Hide();
     }
     void HideChat(){Save();Hide();UpdateBubble();}
     void Reveal(){
-        collapsedToBubble=false;
         Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
         UpdateBubble();Activate();SetForegroundWindow(Handle);web.Focus();
     }
@@ -518,7 +541,7 @@ partial class Messengur : Form {
                 f.ShowDialog(this);
             }finally{
                 dialog=null;
-                if(!IsDisposed){TopMost=pinned;PaintPin();}
+                if(!IsDisposed){TopMost=pinned;PaintPin();UpdateBubble();}
             }
         }
     }
