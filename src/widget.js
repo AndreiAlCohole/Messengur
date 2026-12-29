@@ -41,9 +41,23 @@
   const title=(titleNode?.innerText.trim() || gridName || '').split('\n')[0].slice(0,90);
   const rows=all(grid||main,'[role=row],[data-message-id]').filter(n=>inside(n) && (!editor || !n.contains(editor)) &&
     !n.querySelector('[role=row],[data-message-id],a[href^="/messages/"]'));
-  const messages=rows.slice(-10).map(row=>{
-    const parts=all(row,'[dir=auto]').filter(el=>!el.querySelector('[dir=auto]')&&!el.closest('button,[role=button]'));
-    return (parts.map(el=>el.innerText).join(' ').trim() || row.innerText || row.getAttribute('aria-label') || '').replace(/\s+/g,' ').trim().slice(0,150);
+  // Prefer explicit message bodies. Only guess from label text on unmarked rows.
+  const excluded='time,abbr[data-utime],[datetime],[role=status],[role=separator],[role=timer],button,[role=button],[data-testid*="timestamp" i],[data-testid*="receipt" i]';
+  const bodySelector='[data-message-text],[data-testid="message-text"],[data-testid="message_text"]';
+  const receipt=/^(?:sent|sending|delivered|seen|read|wysłano|wysłane|wysyłanie|dostarczono|dostarczone|wyświetlono|odczytano)(?:\s+(?:by|przez)\s+.+|[ ·,]+(?:at |o )?(?:just now|teraz|przed chwilą|(?:\d+\s*(?:s|m|h|d|min|mins|sec|godz\.?|minutes?|hours?|days?)(?: ago| temu)?)|\d{1,2}:\d{2}(?:\s*[ap]m)?))?[.…]*$/i;
+  const stamp=/^(?:(?:today|yesterday|dzisiaj|dziś|wczoraj|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|pon(?:iedziałek)?|wt(?:orek)?|śr(?:oda)?|czw(?:artek)?|pt|piątek|sob(?:ota)?|niedz(?:iela)?|\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?|\d{1,2} (?:sty|lut|mar|kwi|maj|cze|lip|sie|wrz|paź|lis|gru|jan|feb|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-ząćęłńóśźż]*(?: \d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:, \d{4})?)\.?[ ,·]*)?(?:(?:at |o )?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?)?$/i;
+  const messages=rows.slice(-40).map(row=>{
+    if(row.closest(excluded))return '';
+    const bodies=all(row,bodySelector);
+    const parts=bodies.length?bodies:all(row,'[dir=auto]').filter(el=>!el.querySelector('[dir=auto]'));
+    return (parts.length?parts:[row]).filter(el=>!el.closest(excluded)).map(el=>{
+      const native=el.innerText.trim();
+      if(bodies.length && !el.querySelector(excluded))return native;
+      return native.split(/\r?\n/).map(line=>line.trim()).filter(line=>{
+        const label=line.replace(/[\u200b-\u200f\u202f]/g,' ').replace(/\s+/g,' ').trim();
+        return label && !receipt.test(label) && !stamp.test(label);
+      }).join(' ');
+    }).join(' ').replace(/\s+/g,' ').trim().slice(0,150);
   }).filter(Boolean).slice(-4);
   const diagnostic=' [pola '+choices.length+', okna '+activeDialogs.length+', wiersze '+rows.length+']';
   const reason=modal?'Zamknij okno zasłaniające rozmowę.':
@@ -60,19 +74,27 @@
   if(request.key!==key)return fail('Rozmowa się zmieniła. Odśwież widżet.');
   const text=request.text;
   if(!text || text.length>500 || !text.trim())return fail('Wpisz odpowiedź do 500 znaków.');
-  const contents=()=>(editor.tagName==='TEXTAREA'?editor.value:editor.innerText).replace(/\u200B/g,'').trim();
+  const normalize=value=>value.replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/\u200B/g,'').trim();
+  const contents=()=>normalize(editor.tagName==='TEXTAREA'?editor.value:editor.innerText);
+  const media=()=>editor.querySelector('img,video,audio,[contenteditable=false]');
   if(request.action==='insert'){
-    if(contents() || editor.querySelector('img,video'))return fail('W aplikacji masz już szkic. Dokończ go tam.');
+    if(contents() || media())return fail('W aplikacji masz już szkic. Dokończ go tam.');
     editor.focus();
-    if(!document.execCommand('insertText',false,text) || contents()!==text.trim())
-      return fail('Sprawdź szkic w aplikacji. Nie kliknięto Wyślij.');
+    if(document.activeElement!==editor)return fail('Nie aktywowano pola odpowiedzi.');
+    // Lexical can handle beforeinput asynchronously even if execCommand returns false.
+    // Insert only once. The host checks a fresh DOM before allowing a click.
+    document.execCommand('insertText',false,text);
     return {inserted:true};
   }
-  if(request.action!=='send' || contents()!==text.trim())return fail('Sprawdź szkic w aplikacji.');
+  if(request.action!=='send' || !normalize(text) || media())
+    return fail('Sprawdź szkic w aplikacji. [zawartość]');
+  const actual=contents();
+  if(actual!==normalize(text))
+    return {pending:!actual,status:actual?'Treść szkicu się różni. Sprawdź ją w aplikacji.':'Pole odpowiedzi pozostało puste.'};
   const buttons=all(main,'[role=button][aria-label],button[aria-label]').filter(n=>
     /^(send|wyślij)( message| wiadomość)?( \((enter|return)\))?$/i.test(n.getAttribute('aria-label').trim()) &&
     inside(n) && n.getAttribute('aria-disabled')!=='true' && !n.disabled);
-  if(buttons.length!==1)return fail('Odpowiedź w szkicu. Wyślij ją w aplikacji.');
+  if(buttons.length!==1)return {pending:buttons.length===0,status:'Wyślij szkic w aplikacji. [przyciski '+buttons.length+']'};
   buttons[0].click();
   return {clicked:true};
 })

@@ -17,7 +17,7 @@ partial class Messengur {
     public class Snapshot {
         public string title,status,key;
         public string[] messages;
-        public bool inserted,clicked;
+        public bool inserted,clicked,pending;
     }
     public class Query {public string token,text; public bool compose;}
     async Task<Snapshot> ReadPage(object action){
@@ -43,9 +43,14 @@ partial class Messengur {
             sessionToken=null;
             var draft=await ReadPage(new {action="insert",key=target,text=req.text});
             if(draft==null || !draft.inserted)return json.Serialize(new {status=draft==null?"Sprawdź czat.":draft.status});
-            await Task.Delay(280);
-            if(!shareChat || sessionKey!=target)return "{}";
-            var result=await ReadPage(new {action="send",key=target,text=req.text});
+            Snapshot result=null;
+            // Retry only when the page explicitly reports no click and an unready editor.
+            for(int attempt=0;attempt<5;attempt++){
+                await Task.Delay(280);
+                if(!shareChat || sessionKey!=target)return "{}";
+                result=await ReadPage(new {action="send",key=target,text=req.text});
+                if(result==null || result.clicked || !result.pending)break;
+            }
             if(result==null || !result.clicked)return json.Serialize(new {status=result==null?"Sprawdź szkic w aplikacji.":result.status});
             note="Przekazano do Messengera. Odśwież, aby sprawdzić.";
             await Task.Delay(350);
@@ -105,7 +110,7 @@ partial class Messengur {
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskChat");
             string file=Path.Combine(dir,"bridge.log");
             if(File.Exists(file) && new FileInfo(file).Length>65536)File.WriteAllText(file,"");
-            File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.3 "+step+" "+
+            File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.4 "+step+" "+
                 (error==null?"OK":error.GetType().Name+" 0x"+error.HResult.ToString("X8"))+Environment.NewLine);
         }catch(Exception){}
     }
