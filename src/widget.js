@@ -1,4 +1,4 @@
-(request => {
+(() => {
   const fail = status => ({status});
   if(location.origin!=='https://www.facebook.com' ||
      !/^\/messages\/(?:e2ee\/)?t\/[\w.-]+\/?$/.test(location.pathname))
@@ -15,8 +15,6 @@
   const all = (root,query) => [...root.querySelectorAll(query)].filter(visible);
   const mainSelector='main,[role=main]';
   const editable='[contenteditable=true],[contenteditable=""],[contenteditable=plaintext-only],textarea';
-  const activeDialogs=all(document,'[role=dialog],[role=alertdialog],dialog[open]');
-  const modal=activeDialogs.some(n=>n.matches('[aria-modal=true],dialog[open],[role=alertdialog]') && !n.querySelector(mainSelector));
   const attr = n=>['aria-label','placeholder','aria-placeholder','data-placeholder'].map(a=>n.getAttribute(a)||'').join(' ').trim();
   const candidates=all(document,editable).filter(n=>{
     if(n.disabled || n.readOnly || n.closest('[aria-disabled=true],[aria-readonly=true]') ||
@@ -46,11 +44,24 @@
   const bodySelector='[data-message-text],[data-testid="message-text"],[data-testid="message_text"]';
   const receipt=/^(?:sent|sending|delivered|seen|read|wysłano|wysłane|wysyłanie|dostarczono|dostarczone|wyświetlono|odczytano)(?:\s+(?:by|przez)\s+.+|[ ·,]+(?:at |o )?(?:just now|teraz|przed chwilą|(?:\d+\s*(?:s|m|h|d|min|mins|sec|godz\.?|minutes?|hours?|days?)(?: ago| temu)?)|\d{1,2}:\d{2}(?:\s*[ap]m)?))?[.…]*$/i;
   const stamp=/^(?:(?:today|yesterday|dzisiaj|dziś|wczoraj|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|pon(?:iedziałek)?|wt(?:orek)?|śr(?:oda)?|czw(?:artek)?|pt|piątek|sob(?:ota)?|niedz(?:iela)?|\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?|\d{1,2} (?:sty|lut|mar|kwi|maj|cze|lip|sie|wrz|paź|lis|gru|jan|feb|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-ząćęłńóśźż]*(?: \d{4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:, \d{4})?)\.?[ ,·]*)?(?:(?:at |o )?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?)?$/i;
-  const messages=rows.slice(-40).map(row=>{
+  if(!grid && (grids.length>1 || !title || choices.length>1))
+    return fail('Wybierz jedną rozmowę w aplikacji.');
+  const outgoing=(row,part)=>{
+    const label=row.getAttribute('aria-label')||'';
+    if(row.matches('[data-is-own=true],[data-outgoing=true]') ||
+       /^(?:you sent|sent by you|you replied|you:|ty:|wysłał(?:eś|aś)|odpowiedział(?:eś|aś))(?:\s|$)/i.test(label) ||
+       all(row,'h4,h5,[role=heading]').some(n=>/^(?:you|you sent|ty|wysłałeś|wysłałaś):?$/i.test(n.innerText.trim())))return true;
+    if(row.matches('[data-is-own=false],[data-outgoing=false]'))return false;
+    const frame=(grid||main).getBoundingClientRect();
+    const box=part.getBoundingClientRect();
+    const left=box.left-frame.left, right=frame.right-box.right;
+    return right>=-2 && right<frame.width*.22 && left>right+frame.width*.12;
+  };
+  const previews=rows.slice(-40).map(row=>{
     if(row.closest(excluded))return '';
     const bodies=all(row,bodySelector);
     const parts=bodies.length?bodies:all(row,'[dir=auto]').filter(el=>!el.querySelector('[dir=auto]'));
-    return (parts.length?parts:[row]).filter(el=>!el.closest(excluded)).map(el=>{
+    const text=(parts.length?parts:[row]).filter(el=>!el.closest(excluded)).map(el=>{
       const native=el.innerText.trim();
       if(bodies.length && !el.querySelector(excluded))return native;
       return native.split(/\r?\n/).map(line=>line.trim()).filter(line=>{
@@ -58,43 +69,7 @@
         return label && !receipt.test(label) && !stamp.test(label);
       }).join(' ');
     }).join(' ').replace(/\s+/g,' ').trim().slice(0,150);
-  }).filter(Boolean).slice(-4);
-  const diagnostic=' [pola '+choices.length+', okna '+activeDialogs.length+', wiersze '+rows.length+']';
-  const reason=modal?'Zamknij okno zasłaniające rozmowę.':
-    !editor?(choices.length?'Wykryto kilka pól odpowiedzi.':'Nie znaleziono pola odpowiedzi.'):
-    !title?'Nie rozpoznano nazwy rozmowy.':
-    !grid && grids.length>1?'Nie rozpoznano listy wiadomości.':'';
-  if(reason){
-    if(request.action==='read' && grid && messages.length)
-      return {title:title||'Podgląd',messages,status:reason+diagnostic};
-    return fail(reason+diagnostic);
-  }
-  const key=location.pathname+'\n'+title;
-  if(request.action==='read')return {title,messages,key};
-  if(request.key!==key)return fail('Rozmowa się zmieniła. Odśwież widżet.');
-  const text=request.text;
-  if(!text || text.length>500 || !text.trim())return fail('Wpisz odpowiedź do 500 znaków.');
-  const normalize=value=>value.replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/\u200B/g,'').trim();
-  const contents=()=>normalize(editor.tagName==='TEXTAREA'?editor.value:editor.innerText);
-  const media=()=>editor.querySelector('img,video,audio,[contenteditable=false]');
-  if(request.action==='insert'){
-    if(contents() || media())return fail('W aplikacji masz już szkic. Dokończ go tam.');
-    editor.focus();
-    if(document.activeElement!==editor)return fail('Nie aktywowano pola odpowiedzi.');
-    // Lexical can handle beforeinput asynchronously even if execCommand returns false.
-    // Insert only once. The host checks a fresh DOM before allowing a click.
-    document.execCommand('insertText',false,text);
-    return {inserted:true};
-  }
-  if(request.action!=='send' || !normalize(text) || media())
-    return fail('Sprawdź szkic w aplikacji. [zawartość]');
-  const actual=contents();
-  if(actual!==normalize(text))
-    return {pending:!actual,status:actual?'Treść szkicu się różni. Sprawdź ją w aplikacji.':'Pole odpowiedzi pozostało puste.'};
-  const buttons=all(main,'[role=button][aria-label],button[aria-label]').filter(n=>
-    /^(send|wyślij)( message| wiadomość)?( \((enter|return)\))?$/i.test(n.getAttribute('aria-label').trim()) &&
-    inside(n) && n.getAttribute('aria-disabled')!=='true' && !n.disabled);
-  if(buttons.length!==1)return {pending:buttons.length===0,status:'Wyślij szkic w aplikacji. [przyciski '+buttons.length+']'};
-  buttons[0].click();
-  return {clicked:true};
+    return text && {text,mine:outgoing(row,parts[0]||row)};
+  }).filter(Boolean).slice(-9);
+  return {title:title||'Rozmowa',messages:previews.map(x=>x.text),mine:previews.map(x=>x.mine)};
 })

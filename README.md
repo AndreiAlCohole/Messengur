@@ -48,13 +48,15 @@ Zwiększ obie wersje zestawu w src/Updates.cs. Przy zmianach dostawcy zaktualizu
 
 ## Opcjonalne widżety Win+W • wersja eksperymentalna
 
-Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich. Pole odpowiedzi i odczyt widocznego tekstu zależą od wersji panelu Windows i układu strony Meta. Funkcja wymaga uruchomionej aplikacji z tego samego katalogu. Nie trzeba logować się drugi raz.
+Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich. Odczyt tekstu i rozpoznawanie autora zależą od wersji panelu Windows i układu strony Meta. Funkcja wymaga uruchomionej aplikacji z tego samego katalogu. Nie trzeba logować się drugi raz.
 
 **Ręczna zmiana folderu**. Odepnij poprzedni widżet. Uruchom widget/remove.cmd ze starego folderu. Zamknij aplikację przez menu obok zegara i rozpakuj nowe wydanie do nowego folderu. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej. 
 
-**Korzystanie**. W ustawieniach włącz „Rozmowa w Win+W • podgląd i odpowiedzi” i zapisz. Otwórz wybrany czat w messengur, potem możesz ukryć okno. W panelu naciśnij Odśwież. Zobaczysz do czterech ostatnich widocznych fragmentów tekstowych. „Czaty” otwiera okno wyboru rozmowy. Sprawdź nagłówek przed wysłaniem. Wybierz „Odpowiedz” dla małego okna albo „Pisz tutaj” dla pola tekstowego w panelu. Możesz wpisać do 500 znaków. Gdy Windows nie przekaże tekstu po kliknięciu „Wyślij”, pojawi się osobne okno odpowiedzi. Jeśli aplikacja nie znajdzie przycisku na stronie, sprawdź szkic w Messengerze. Przed ponowną próbą sprawdź historię.
+**Korzystanie**. Włącz „Rozmowa w Win+W • tylko podgląd” i zapisz. Otwórz czat w messengur, potem możesz ukryć okno. Kliknij Odśwież w panelu. Od wersji 1.4.5 karta pokazuje do dziewięciu krótkich wiadomości. Własne wiadomości rozpoznaje po etykietach i położeniu tekstu. Wyrównuje je do prawej i stosuje kolor akcentu panelu. „Czaty” otwiera aplikację.
 
-**Prywatność**. Osoby widzące Twój panel Win+W mogą czytać podgląd i pisać z Twojego konta. Aplikacja komunikuje się lokalnie z widżetem, bez przenoszenia danych logowania. Windows może zachować ostatnią kartę. Aby schować podgląd, wyłącz funkcję, zapisz, odśwież kartę i odepnij ją. Odświeżenie zastępuje także niezapisany tekst w widżecie.
+**Okna**. Tylko pływająca ikona jest ukryta w Alt+Tab. Okno czatu jest dostępne w przełączniku i na pasku zadań. Użyj skrótu, ikony w zasobniku lub opcjonalnej pływającej ikony. Przygaszony symbol na czarnym tle zmienia położenie co minutę wewnątrz koła. Kropka na ikonie i w zasobniku sygnalizuje nieprzeczytane wiadomości wykryte w tytule strony lub etykietach rozmów.
+
+**Prywatność**. Osoby widzące Twój panel Win+W mogą czytać podgląd. Aplikacja komunikuje się lokalnie z widżetem, bez przenoszenia danych logowania. Windows może zachować ostatnią kartę. Aby schować podgląd, wyłącz funkcję, zapisz, odśwież kartę i odepnij ją.
 
 1. Wymagany jest Windows 11 x64 od kompilacji 22621 z działającym panelem widżetów, [środowisko .NET 8 x64](https://dotnet.microsoft.com/download/dotnet/8.0) oraz [Windows App Runtime 1.6 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive). W przypadku kompilacji z GitHuba zainstaluj SDK .NET 8 x64. W paczce z gotowymi plikami widżetu wystarcza runtime .NET.
 2. To lokalna rejestracja deweloperska bez podpisu MSIX. Wymaga trybu dewelopera Windows. Jeśli nie korzystasz z tego trybu, możesz pominąć dodatek. Skrypt nie zmienia ustawień bezpieczeństwa.
@@ -62,7 +64,7 @@ Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich.
 4. Naciśnij **Win+W**, otwórz wybór widżetów, znajdź **messengur • Rozmowy** i przypnij kartę. Jeśli widżet się nie pojawi, sprawdź komunikaty skryptu i wersję Windows Web Experience Pack.
 5. Przed przeniesieniem lub usunięciem folderu uruchom widget/remove.cmd. Polecenie wyrejestruje tylko pakiet AndreiAlCohole.MessengurWidget.
 
-Kompilację komponentu sprawdzono dla win-x64. Rejestracja, widok Facebooka, wysyłanie wiadomości, automatyczna podmiana EXE i synchronizacja motywu wymagają testu na Windows 11.
+Kompilację komponentu sprawdzono dla win-x64. Rejestracja, widok Facebooka, automatyczna podmiana EXE i synchronizacja motywu wymagają testu na Windows 11.
 
 ## Rozwiązywanie problemów w wersji 1.2.2
 
@@ -72,4 +74,4 @@ Kompilację komponentu sprawdzono dla win-x64. Rejestracja, widok Facebooka, wys
 
 ## Diagnostyka ładowania Win+W od wersji 1.4.1
 
-Jeśli po aktualizacji widzisz błąd ładowania, uruchom messengur, wybierz czat i ponów ładowanie w Win+W. Uruchom widget/WinW.cmd z bieżącego katalogu. Sprawdź wersję pakietu i ostatnie wpisy dziennika. Rejestrację oraz odświeżenie panelu możesz pominąć klawiszem N. Dziennik w LocalState pakietu zawiera czas, etap, typ wyjątku i kod błędu bez treści rozmów. Wpis „card OK” oznacza przyjęcie aktualizacji przez API, a nie potwierdzenie wyświetlenia karty. Jeśli panel zgłasza błąd wyłącznie po kliknięciu „Pisz tutaj”, wróć do podstawowej karty i użyj „Odpowiedz”.
+Jeśli po aktualizacji widzisz błąd ładowania, uruchom messengur, wybierz czat i ponów ładowanie w Win+W. Uruchom widget/WinW.cmd z bieżącego katalogu. Sprawdź wersję pakietu i ostatnie wpisy dziennika. Rejestrację oraz odświeżenie panelu możesz pominąć klawiszem N. Dziennik w LocalState pakietu zawiera czas, etap, typ wyjątku i kod błędu bez treści rozmów. Wpis „card OK” oznacza przyjęcie aktualizacji przez API, a nie potwierdzenie wyświetlenia karty.

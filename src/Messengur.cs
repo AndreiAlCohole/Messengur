@@ -27,17 +27,72 @@ class Switch : CheckBox {
         if(Focused)ControlPaint.DrawFocusRectangle(g,ClientRectangle);
     }
 }
-class Bubble : Form {
+class TrayWindow : Form {
+    protected override CreateParams CreateParams {
+        get {
+            var cp=base.CreateParams;
+            const int ToolWindow=0x80,AppWindow=0x40000;
+            cp.ExStyle=(cp.ExStyle|ToolWindow)&~AppWindow;
+            return cp;
+        }
+    }
+    public TrayWindow(){ShowInTaskbar=false;}
+}
+class Bubble : TrayWindow {
+    readonly Timer drift=new Timer{Interval=60000};
+    int phase;
+    bool hover;
+    public bool Unread;
+    protected override void Dispose(bool disposing){
+        if(disposing && drift!=null)drift.Dispose();
+        base.Dispose(disposing);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);
+        var g=e.Graphics;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        float unit=Math.Min(ClientSize.Width,ClientSize.Height)/50f;
+        g.ScaleTransform(unit,unit);
+        var color=hover?Color.FromArgb(115,185,255):Color.FromArgb(53,92,134);
+        using(var edge=new Pen(hover?Color.FromArgb(45,99,150):Color.FromArgb(22,38,53),1f))
+            g.DrawEllipse(edge,1,1,48,48);
+        double angle=phase*Math.PI/6;
+        if(!hover)g.TranslateTransform((float)Math.Cos(angle)*2.5f,(float)Math.Sin(angle)*2.5f);
+        using(var path=new GraphicsPath())
+        using(var stroke=new Pen(color,1.9f))
+        using(var fill=new SolidBrush(color)){
+            stroke.LineJoin=LineJoin.Round;
+            path.AddArc(12,13,12,12,180,90);
+            path.AddArc(26,13,12,12,270,90);
+            path.AddArc(26,21,12,12,0,90);
+            path.AddLine(32,33,24,33);
+            path.AddLine(24,33,17,38);
+            path.AddLine(17,38,17,33);
+            path.AddArc(12,21,12,12,90,90);
+            path.CloseFigure();
+            g.DrawPath(stroke,path);
+            for(int i=-1;i<=1;i++)g.FillEllipse(fill,23.5f+6*i,21.5f,3,3);
+        }
+        if(Unread){
+            g.FillEllipse(Brushes.Black,31,6,12,12);
+            using(var alert=new SolidBrush(hover?Color.Tomato:Color.FromArgb(188,67,62)))
+                g.FillEllipse(alert,33,8,8,8);
+        }
+    }
+
     Point origin,start;
     bool moved;
     public Action Open,Done;
     protected override bool ShowWithoutActivation {get{return true;}}
-    public Bubble(Icon icon,int size){
+    public Bubble(int size){
         FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; TopMost=true;
-        StartPosition=FormStartPosition.Manual; Size=new Size(size,size);
-        BackColor=Messengur.Blue; Cursor=Cursors.Hand; DoubleBuffered=true;
+        AutoScaleMode=AutoScaleMode.None; StartPosition=FormStartPosition.Manual; ClientSize=new Size(size,size);
+        BackColor=Color.Black; Cursor=Cursors.Hand; DoubleBuffered=true;
         using(var path=new GraphicsPath()){path.AddEllipse(ClientRectangle); Region=new Region(path);}
-        Paint+=(s,e)=>e.Graphics.DrawIcon(icon,ClientRectangle);
+        drift.Tick+=(s,e)=>{if(!hover){phase=(phase+1)%12;Invalidate();}};
+        VisibleChanged+=(s,e)=>{drift.Enabled=Visible;hover=false;Invalidate();};
+        MouseEnter+=(s,e)=>{hover=true;Invalidate();};
+        MouseLeave+=(s,e)=>{hover=false;Invalidate();};
         MouseDown+=(s,e)=>{origin=MousePosition;start=Location;moved=false;};
         MouseMove+=(s,e)=>{
             if(e.Button!=MouseButtons.Left)return;
@@ -188,7 +243,7 @@ partial class Messengur : Form {
         Padding=new Padding(D(4)); StartPosition=FormStartPosition.CenterScreen;
         MinimumSize=new Size(D(344),D(320)); Size=new Size(D(740),D(610));
         Directory.CreateDirectory(folder);
-        bubble=new Bubble(Icon,D(50)){Open=Toggle,Done=Save};
+        bubble=new Bubble(D(50)){Open=Toggle,Done=Save};
         var a=Screen.PrimaryScreen.WorkingArea;
         bubble.Place(new Point(a.Right-D(68),a.Bottom-D(128)));
         try{
@@ -245,7 +300,7 @@ partial class Messengur : Form {
             Save();
             if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideChat();}
         };
-        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);EndUpdates();themeTimer.Dispose();tray.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
+        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);EndUpdates();themeTimer.Dispose();unreadTimer.Dispose();tray.Dispose();if(unreadIcon!=null)unreadIcon.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
     }
     Button Tool(int i,string glyph,string label,Action action){
         var b=new Button{Text=glyph,AccessibleName=label,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe MDL2 Assets",10),Cursor=Cursors.Hand};
@@ -364,7 +419,7 @@ partial class Messengur : Form {
             var ok=new Button{Text="Zapisz",BackColor=Blue,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
             var cancel=new Button{Text="Anuluj",DialogResult=DialogResult.Cancel,BackColor=Color.White,FlatStyle=FlatStyle.Flat};
             cancel.FlatAppearance.BorderSize=ok.FlatAppearance.BorderSize=0;
-            var widget=new Switch("Rozmowa w Win+W • podgląd i odpowiedzi",shareChat);
+            var widget=new Switch("Rozmowa w Win+W • tylko podgląd",shareChat);
             add(widget,18,560,410,40);
             add(cancel,184,619,115,36);add(ok,309,619,119,36);
             f.AcceptButton=ok;f.CancelButton=cancel;
@@ -381,7 +436,6 @@ partial class Messengur : Form {
                 hiddenStart=quiet.Checked;floating=orb.Checked;pinned=above.Checked;
                 compact=slim.Checked;zoom=70+size.SelectedIndex*5;
                 shareChat=widget.Checked;
-                if(!shareChat)sessionToken=sessionKey=null;
                 ConfigureUpdates(auto.Checked);
                 theme=choice.SelectedIndex;SetTheme();Save();f.Close();
             };
@@ -406,6 +460,46 @@ partial class Messengur : Form {
             try{Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});}
             catch(Exception){MessageBox.Show("Nie udało się otworzyć linku w przeglądarce.");}
     }
+    readonly Timer unreadTimer=new Timer{Interval=5000};
+    bool checkingUnread;
+    Icon unreadIcon;
+    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
+    Icon MakeUnreadIcon(){
+        using(var bitmap=new Bitmap(32,32)){
+            using(var g=Graphics.FromImage(bitmap)){
+                g.SmoothingMode=SmoothingMode.AntiAlias;
+                using(var small=new Icon(Icon,32,32))g.DrawIcon(small,0,0);
+                g.FillEllipse(Brushes.Black,16,-1,17,17);
+                g.FillEllipse(Brushes.Tomato,18,1,13,13);
+            }
+            var h=bitmap.GetHicon();
+            try{using(var temp=Icon.FromHandle(h))return (Icon)temp.Clone();}
+            finally{DestroyIcon(h);}
+        }
+    }
+    const string unreadScript=@"(() => {
+        if(location.origin!=='https://www.facebook.com' || !/^\/messages(?:\/|$)/.test(location.pathname))return false;
+        if(/^\s*\([1-9]\d*\+?\)/.test(document.title))return true;
+        const markers=document.querySelectorAll('a[href*=""/messages/""][aria-label],a[href*=""/messages/""] [aria-label],[role=navigation] [role=row] [aria-label],[role=navigation] [role=row][aria-label]');
+        return Array.from(markers).some(n=>!n.closest('[aria-hidden=true],[hidden]') &&
+           /(?:^|[,•·: ] )(?:unread(?: messages?)?|nieprzeczytan(?:a|e|ych)(?: wiadomoś(?:ć|ci))?)(?:$|[.,:•·])/i.test(n.getAttribute('aria-label').trim()));
+    })()";
+    async void CheckUnread(){
+        if(checkingUnread || exiting || web.IsDisposed || web.CoreWebView2==null)return;
+        checkingUnread=true;
+        try{
+            var result=await web.CoreWebView2.ExecuteScriptAsync(unreadScript);
+            if(exiting || IsDisposed || bubble.IsDisposed || (result!="true" && result!="false"))return;
+            bool next=result=="true";
+            if(next==bubble.Unread)return;
+            if(next && unreadIcon==null)unreadIcon=MakeUnreadIcon();
+            bubble.Unread=next;
+            bubble.Invalidate();
+            tray.Icon=next?unreadIcon:Icon;
+            tray.Text=next?"messengur • Nieprzeczytane wiadomości":"messengur • "+Shortcut;
+        }catch(InvalidOperationException){} catch(COMException){} catch(System.Runtime.InteropServices.ExternalException){}
+        finally{checkingUnread=false;}
+    }
     async void StartWeb(){
         try{
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(folder,"Profile"));
@@ -427,6 +521,9 @@ partial class Messengur : Form {
             core.SourceChanged+=(s,e)=>ApplyView();
             core.NavigationCompleted+=(s,e)=>ApplyView();
             core.DOMContentLoaded+=(s,e)=>ApplyView();
+            unreadTimer.Tick+=(s,e)=>CheckUnread();
+            core.DocumentTitleChanged+=(s,e)=>CheckUnread();
+            unreadTimer.Start();
             core.Navigate(Home);
         }catch(Exception ex){
             if(!IsDisposed)MessageBox.Show(this,"Nie udało się uruchomić widoku. Sprawdź Microsoft Edge WebView2 Runtime.\n"+ex.Message,"messengur");

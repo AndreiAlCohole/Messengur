@@ -10,8 +10,8 @@ using CancellationTokenSource=System.Threading.CancellationTokenSource;
 using System.Windows.Forms;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly: AssemblyVersion("1.4.4.0")]
-[assembly: AssemblyFileVersion("1.4.4.0")]
+[assembly: AssemblyVersion("1.4.5.0")]
+[assembly: AssemblyFileVersion("1.4.5.0")]
 
 static class Updates {
     const string Root="https://raw.githubusercontent.com/AndreiAlCohole/Messengur/main/";

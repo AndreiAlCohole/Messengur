@@ -15,7 +15,7 @@ public sealed partial class ChatTile : IWidgetProvider
     public static void Open(){
         if(File.Exists(AppPath))Process.Start(new ProcessStartInfo(AppPath){WorkingDirectory=Path.GetDirectoryName(AppPath),UseShellExecute=false});
     }
-    public record View(string title,string[] lines,string token,string status);
+    public record View(string title,string[] lines,bool[] mine,string status);
     static string Transfer(Stream pipe,string payload){
         byte[] bytes=System.Text.Encoding.UTF8.GetBytes(payload+"\n");
         pipe.WriteAsync(bytes,0,bytes.Length).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
@@ -23,7 +23,7 @@ public sealed partial class ChatTile : IWidgetProvider
         return reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult()
                ?? throw new EndOfStreamException();
     }
-    static View Exchange(string token,string text){
+    static View Exchange(){
         string step="connect";
         try{
             using var pipe=new NamedPipeClientStream(".","Messengur13."+WindowsIdentity.GetCurrent().User.Value,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification);
@@ -36,7 +36,7 @@ public sealed partial class ChatTile : IWidgetProvider
                 return new View(null,null,null,"Działa inna kopia messengur. Wybierz Zakończ obok zegara, potem kliknij Czaty tutaj.");
             }
             step="transfer";
-            var raw=Transfer(pipe,JsonSerializer.Serialize(new{token,text,compose=token!=null && text==null}));
+            var raw=Transfer(pipe,"{}");
             step="parse";
             return JsonSerializer.Deserialize<View>(raw) ?? throw new InvalidDataException();
         }catch(Exception e){
@@ -47,7 +47,6 @@ public sealed partial class ChatTile : IWidgetProvider
                 "transfer"=>"Aplikacja nie zwróciła odpowiedzi. Otwórz czat i sprawdź raport WinW.cmd.",
                 _=>"Nie udało się odczytać odpowiedzi aplikacji. Sprawdź wersje programu i widżetu."
             };
-            if(token!=null && step=="transfer")hint="Sprawdź w aplikacji, czy wiadomość dotarła, zanim ponowisz wysyłanie.";
             return new View(null,null,null,hint+" ["+step+" "+e.HResult.ToString("X8")+"]");
         }
     }
@@ -55,27 +54,25 @@ public sealed partial class ChatTile : IWidgetProvider
         foreach(char c in "*_[]<>$`")s=s.Replace(c.ToString(),@"\"+c);
         return s;
     }
-    public static string Build(View v,bool inline=false){
+    public static string Build(View v){
         var body=new List<object>();
         var actions=new List<object>();
-        bool ready=!string.IsNullOrEmpty(v?.token);
-        body.Add(new{type="TextBlock",text=Plain(v?.title??"messengur"),weight="Bolder",size="Medium",maxLines=1,wrap=true});
-        if(ready || v?.lines?.Length>0){
-            foreach(var line in (v.lines??Array.Empty<string>()).Where(s=>!string.IsNullOrWhiteSpace(s)).TakeLast(4))
-                body.Add(new{type="TextBlock",text=Plain(line),wrap=true,maxLines=2,spacing="Small",separator=true});
-            if(v.lines==null || v.lines.Length==0)body.Add(new{type="TextBlock",text="Brak widocznych wiadomości tekstowych.",wrap=true});
+        body.Add(new{type="TextBlock",text=Plain(v?.title??"messengur"),weight="Bolder",maxLines=1,wrap=true});
+        var lines=v?.lines??Array.Empty<string>();
+        // Reserve room for the header and actions. Prefer the newest messages.
+        int budget=10;
+        for(int i=lines.Length-1;i>=0 && body.Count<=9 && budget>0;i--){
+            if(string.IsNullOrWhiteSpace(lines[i]))continue;
+            bool own=v.mine!=null && i<v.mine.Length && v.mine[i];
+            int count=lines[i].Length>36 && budget>1?2:1;
+            budget-=count;
+            body.Insert(1,new{type="TextBlock",text=Plain(lines[i]),size="Small",wrap=true,maxLines=count,
+                spacing="Small",color=own?"Accent":"Default",horizontalAlignment=own?"Right":"Left"});
         }
-        if(!string.IsNullOrWhiteSpace(v?.status) || !ready)
-            body.Add(new{type="TextBlock",text=v?.status??"Wybierz rozmowę w aplikacji i odśwież.",wrap=true,isSubtle=true,maxLines=4});
-        if(ready && inline){
-            body.Add(new{type="Input.Text",id="reply",placeholder="Napisz wiadomość…",maxLength=500,isMultiline=true,fallback="drop"});
-            actions.Add(new{type="Action.Execute",verb="send",title="Wyślij",data=new{token=v.token}});
-        }else if(ready){
-            actions.Add(new{type="Action.Execute",verb="compose",title="Odpowiedz",data=new{token=v.token}});
-            actions.Add(new{type="Action.Execute",verb="inline",title="Pisz tutaj",data=new{token=v.token}});
-        }
+        if(body.Count==1)
+            body.Add(new{type="TextBlock",text=v?.status??(v?.lines==null?"Wybierz rozmowę w aplikacji.":"Brak widocznych wiadomości tekstowych."),wrap=true,isSubtle=true,maxLines=4});
         actions.Add(new{type="Action.Execute",verb="refresh",title="Odśwież"});
-        if(!ready || inline)actions.Add(new{type="Action.Execute",verb="open",title="Czaty"});
+        actions.Add(new{type="Action.Execute",verb="open",title="Czaty"});
         return JsonSerializer.Serialize(new{type="AdaptiveCard",version="1.5",body,actions});
     }
     const string Loading="""
@@ -93,22 +90,18 @@ public sealed partial class ChatTile : IWidgetProvider
     }
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string,long> jobs=new();
     static long sequence;
-    static void Queue(string id,string verb="read",string token=null,string text=null){
+    static void Queue(string id){
         long job=Interlocked.Increment(ref sequence);
         jobs[id]=job;
         Task.Run(()=>{
             lock(Gate){
                 try{
-                    bool sending=verb=="send" || verb=="compose";
-                    if(!sending && (!jobs.TryGetValue(id,out var first) || first!=job))return;
-                    if(verb=="read" || verb=="refresh")Publish(id,Loading,"loading");
-                    var v=Exchange(sending?token:null,text);
-                    TraceLog.Write(v?.token==null?"status":"preview");
+                    if(!jobs.TryGetValue(id,out var first) || first!=job)return;
+                    Publish(id,Loading,"loading");
+                    var v=Exchange();
+                    TraceLog.Write(v?.lines==null?"status":"preview");
                     if(!jobs.TryGetValue(id,out var latest)||latest!=job)return;
-                    bool inline=verb=="inline" && token!=null && token==v?.token;
-                    if(!Publish(id,Build(v,inline),inline?"inline":"card")){
-                        if(!inline || !Publish(id,Build(v),"basic"))Publish(id,Minimal,"minimal");
-                    }
+                    if(!Publish(id,Build(v),"card"))Publish(id,Minimal,"minimal");
                 }catch(Exception e){TraceLog.Write("render",e);Publish(id,Minimal,"minimal");}
             }
         });
@@ -130,16 +123,8 @@ public sealed partial class ChatTile : IWidgetProvider
         try{
             string verb=args.Verb;
             if(verb=="open"){Open();return;}
-            if(verb=="refresh"){Queue(id,"refresh");return;}
-            if(verb!="send" && verb!="inline" && verb!="compose")return;
-            using var json=JsonDocument.Parse(args.Data);
-            var fields=json.RootElement;
-            if(fields.TryGetProperty("token",out var key) && Guid.TryParseExact(key.GetString(),"N",out _)){
-                var reply=verb=="send" && fields.TryGetProperty("reply",out var input)?input.GetString():null;
-                if(verb=="send" && string.IsNullOrWhiteSpace(reply)){verb="compose";reply=null;}
-                Queue(id,verb,key.GetString(),reply);
-                return;
-            }
+            Queue(id);
+            return;
         }catch(Exception e){TraceLog.Write("action",e);}
         Publish(id,Minimal,"invalid-action");
     }
@@ -152,7 +137,7 @@ static class TraceLog {
         try{
             lock(Sync){
                 var path=Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path,"widget.log");
-                var record=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.3 "+stage+
+                var record=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.5 "+stage+
                     (e==null?" OK":" "+e.GetType().Name+" 0x"+e.HResult.ToString("X8"))+Environment.NewLine;
                 if(File.Exists(path) && new FileInfo(path).Length>65536)File.WriteAllText(path,record);
                 else File.AppendAllText(path,record);
