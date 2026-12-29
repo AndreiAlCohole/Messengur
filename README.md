@@ -54,7 +54,7 @@ Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich.
 
 **Korzystanie**. Włącz „Rozmowa w Win+W • tylko podgląd” i zapisz. Otwórz czat w messengur, potem możesz ukryć okno. Kliknij Odśwież w panelu. Od wersji 1.4.5 karta pokazuje do dziewięciu krótkich wiadomości. Własne wiadomości rozpoznaje po etykietach i położeniu tekstu. Wyrównuje je do prawej i stosuje kolor akcentu panelu. „Czaty” otwiera aplikację.
 
-**Okna**. Tylko pływająca ikona jest ukryta w Alt+Tab. Okno czatu jest dostępne w przełączniku i na pasku zadań. Użyj skrótu, ikony w zasobniku lub opcjonalnej pływającej ikony. Przygaszony symbol na czarnym tle zmienia położenie co minutę wewnątrz koła. Kropka na ikonie i w zasobniku sygnalizuje nieprzeczytane wiadomości wykryte w tytule strony lub etykietach rozmów.
+**Okna**. Tylko pływająca ikona jest ukryta w Alt+Tab. Okno czatu jest dostępne w przełączniku i na pasku zadań. Użyj skrótu, ikony w zasobniku lub opcjonalnej pływającej ikony. Przygaszony symbol na czarnym tle zmienia położenie co minutę wewnątrz koła. Kropka na ikonie i w zasobniku sygnalizuje nieprzeczytane wiadomości wykryte na podstawie etykiet przy rozmowach. Od wersji 1.4.6 sam licznik w tytule strony nie włącza kropki.
 
 **Prywatność**. Osoby widzące Twój panel Win+W mogą czytać podgląd. Aplikacja komunikuje się lokalnie z widżetem, bez przenoszenia danych logowania. Windows może zachować ostatnią kartę. Aby schować podgląd, wyłącz funkcję, zapisz, odśwież kartę i odepnij ją.
 

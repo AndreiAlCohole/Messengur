@@ -479,10 +479,25 @@ partial class Messengur : Form {
     }
     const string unreadScript=@"(() => {
         if(location.origin!=='https://www.facebook.com' || !/^\/messages(?:\/|$)/.test(location.pathname))return false;
-        if(/^\s*\([1-9]\d*\+?\)/.test(document.title))return true;
-        const markers=document.querySelectorAll('a[href*=""/messages/""][aria-label],a[href*=""/messages/""] [aria-label],[role=navigation] [role=row] [aria-label],[role=navigation] [role=row][aria-label]');
-        return Array.from(markers).some(n=>!n.closest('[aria-hidden=true],[hidden]') &&
-           /(?:^|[,•·: ] )(?:unread(?: messages?)?|nieprzeczytan(?:a|e|ych)(?: wiadomoś(?:ć|ci))?)(?:$|[.,:•·])/i.test(n.getAttribute('aria-label').trim()));
+        // A title counter may belong to Facebook or lag behind the conversation list.
+        const ignored='[hidden],[inert],[aria-hidden=true],[role=menu],[role=menuitem],[role=tab],button,[role=button],[role=tooltip],[role=banner],[role=dialog]';
+        const visible=n=>!n.closest(ignored) && (n.checkVisibility?
+            n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}):
+            n.getClientRects().length>0 && getComputedStyle(n).visibility==='visible');
+        const status=/^(?:[1-9]\d*\+?\s+)?(?:unread(?: messages?)?|nieprzeczytan(?:a|e|ych)(?: wiadomoś(?:ć|ci))?)$/i;
+        const marked=n=>{
+            if(!visible(n))return false;
+            const label=(n.getAttribute('aria-label')||'').trim();
+            if(/mark as (?:un)?read|oznacz jako/i.test(label))return false;
+            return status.test(label) || (n.matches('a,[role=row],[role=link]') &&
+                label.split(/\s*[,•·]\s*/).some(part=>status.test(part)));
+        };
+        for(const link of document.querySelectorAll('a[href*=""/messages/""]')){
+            if(link.origin!==location.origin || !/^\/messages\/(?:e2ee\/)?t\/[\w.-]+\/?$/.test(link.pathname) || !visible(link))continue;
+            const row=link.closest('[role=row],[role=listitem]')||link;
+            if(marked(row) || Array.from(row.querySelectorAll('[aria-label]')).some(marked))return true;
+        }
+        return false;
     })()";
     async void CheckUnread(){
         if(checkingUnread || exiting || web.IsDisposed || web.CoreWebView2==null)return;
