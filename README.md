@@ -30,21 +30,27 @@ Biblioteki Microsoft.Web.WebView2 1.0.2903.40 pochodzą z NuGet. LICENSE.txt ora
 
 W ustawieniach wybierz **Motyw** i kliknij **Zapisz**. Domyślna opcja **Zgodny z Windows** śledzi tryb kolorów aplikacji bieżącego użytkownika co 2 sekundy. Opcje **Jasny** i **Ciemny OLED** wymuszają wygląd niezależnie od systemu. Tryb OLED ustawia tło okna i głównych obszarów rozmowy na #000000. Przyciski, pole pisania i dymki zachowują kontrast. Niektóre elementy witryny mogą nadal używać kolorów Meta.
 
-## Aktualizacje aplikacji od wersji 1.2
+## Aktualizacja całego pakietu od wersji 1.4
 
-W **Ustawieniach** możesz wyłączyć **Automatyczne aktualizacje z GitHub** i kliknąć **Zapisz**. Wyłączenie zatrzymuje automatyczne sprawdzanie, przerywa bieżące pobieranie w tle i usuwa oczekującą aktualizację z pamięci. Przycisk **Sprawdź teraz** działa także przy wyłączonej automatyce i pobiera nowszą wersję, jeśli jest dostępna.
+**Przejście z 1.2.2 lub 1.3** odbywa się w dwóch etapach. Kliknij „Sprawdź teraz”, zaczekaj na pobranie EXE i wybierz „Zakończ” w menu obok zegara. Uruchom program ponownie. Wersja 1.4 rozpozna brak plików pakietu. Po pobraniu kliknij „Sprawdź teraz” i potwierdź restart. Jeśli automatyka jest wyłączona, kliknięcie rozpocznie pobieranie. Możesz też od razu zainstalować pełne wydanie z ZIP-a.
 
-Domyślnie program sprawdza aktualizacje przy starcie i co 6 godzin. Po pobraniu wybierz **Zakończ** z menu przy zegarze. Poczekaj kilka sekund i uruchom messengur.exe ponownie. Zamknięcie krzyżykiem tylko ukrywa okno. Folder musi umożliwiać zapis. W razie problemu możesz po zamknięciu programu przywrócić plik messengur.exe.previous pod nazwą messengur.exe.
+**Kolejne aktualizacje** obejmują messengur.exe, trzy biblioteki WebView2, dostawcę widżetu Win+W z jego zależnościami, zasoby oraz skrypty instalacji i diagnostyki. Instalator podmienia tylko zmienione pliki. Zachowuje lokalny profil i preferencje. Nie zmienia kodu źródłowego, trybu dewelopera ani systemowych instalacji .NET, Edge i Windows App Runtime.
 
-Źródłem plików update.txt i messengur.exe jest gałąź main w [AndreiAlCohole/Messengur](https://github.com/AndreiAlCohole/Messengur). Aktualizator sprawdza SHA-256 i wersję pliku. Suma pochodzi z tego samego repozytorium i nie stanowi niezależnego podpisu wydawcy. Włączaj automatyczne aktualizacje wyłącznie, jeśli ufasz osobom z prawem zapisu do main. Aktualizowany jest tylko główny EXE. Biblioteki i widżet wymienia się osobno.
+**Automatyczne aktualizacje z GitHub** są domyślnie włączone. Sprawdzanie odbywa się po uruchomieniu i co sześć godzin. W ustawieniach można wyłączyć tę opcję i zapisać zmiany, aby anulować pobieranie w tle i odrzucić oczekujący pakiet. Przycisk **Sprawdź teraz** działa niezależnie od automatyki. Po pobraniu wybierz „Tak” dla natychmiastowego restartu albo „Nie” dla instalacji przy zakończeniu. Krzyżyk tylko chowa okno.
 
-Przy wydaniu nowej wersji zwiększ AssemblyVersion i AssemblyFileVersion w src/Updates.cs, skompiluj aplikację i wpisz do update.txt czteroczęściową wersję oraz małymi literami SHA-256 gotowego EXE, rozdzielone pojedynczą spacją. Opublikuj oba pliki w jednym commicie.
+**Win+W**. Jeśli dodatek jest zarejestrowany z bieżącego katalogu i jego pliki się zmieniły, aktualizator zatrzyma proces tego dodatku i ponowi rejestrację. Niezarejestrowany dodatek pozostaje opcjonalny. Instalację z innego folderu trzeba przenieść ręcznie. Aby korzystać z Win+W po raz pierwszy, uruchom widget/install.cmd.
+
+**Weryfikacja i odzyskiwanie**. Źródłem pakietu jest gałąź main w [AndreiAlCohole/Messengur](https://github.com/AndreiAlCohole/Messengur). Suma SHA-256 z tego samego repozytorium chroni przed niekompletnym pobraniem, a autentyczność zależy od kontroli dostępu do repozytorium. Pliki nie mają niezależnego podpisu wydawcy. W razie niezgodności spróbuj ponownie później. Aktualizator działa w katalogu z prawem zapisu i nie wymaga uruchamiania jako administrator. Przy błędzie podmiany lub rejestracji podejmuje próbę przywrócenia plików. Po udanej podmianie zachowuje poprzednie wersje zmienionych plików w folderze messengur-backup-… . W razie problemu z widżetem użyj widget/WinW.cmd.
+
+### Publikowanie wydania
+
+Zwiększ obie wersje zestawu w src/Updates.cs. Przy zmianach dostawcy zaktualizuj również wersję Identity w widget/package/AppxManifest.xml. Uruchom build.cmd, opublikuj projekt widżetu przez dotnet publish widget/MessengurWidget.csproj -c Release -o widget/package i wykonaj python pack.py. Opublikuj w jednym commicie folder distribution, update.txt, messengur.exe oraz zmieniony kod i zasoby. Nie edytuj ręcznie części pakietu.
 
 ## Opcjonalne widżety Win+W • wersja eksperymentalna
 
 Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich. Pole odpowiedzi i odczyt widocznego tekstu zależą od wersji panelu Windows i układu strony Meta. Funkcja wymaga uruchomionej aplikacji z tego samego katalogu. Nie trzeba logować się drugi raz.
 
-**Aktualizacja z 1.2**. Odepnij poprzedni widżet. Uruchom widget/remove.cmd ze starego folderu. Zamknij aplikację przez menu obok zegara i rozpakuj wersję 1.3 do nowego folderu. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej. Aktualizacja samego EXE nie wymienia komponentu Win+W.
+**Ręczna zmiana folderu**. Odepnij poprzedni widżet. Uruchom widget/remove.cmd ze starego folderu. Zamknij aplikację przez menu obok zegara i rozpakuj nowe wydanie do nowego folderu. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej. 
 
 **Korzystanie**. W ustawieniach włącz „Rozmowa w Win+W • podgląd i odpowiedzi” i zapisz. Otwórz wybrany czat w messengur, potem możesz ukryć okno. W panelu naciśnij Odśwież. Zobaczysz do czterech ostatnich widocznych fragmentów tekstowych. „Czaty” otwiera okno wyboru rozmowy. Sprawdź nagłówek przed wysłaniem. Wpisz do 500 znaków i naciśnij Wyślij. Jeśli Windows przekazuje przycisk bez pola tekstowego, wybierz Wyślij, aby wywołać osobne małe okno odpowiedzi. Jeśli aplikacja nie znajdzie przycisku na stronie, sprawdź szkic w Messengerze. Przed ponowną próbą sprawdź historię.
 

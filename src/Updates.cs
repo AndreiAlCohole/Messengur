@@ -10,8 +10,8 @@ using CancellationTokenSource=System.Threading.CancellationTokenSource;
 using System.Windows.Forms;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 static class Updates {
     const string Root="https://raw.githubusercontent.com/AndreiAlCohole/Messengur/main/";
@@ -59,23 +59,40 @@ static class Updates {
             throw new InvalidDataException("Niepoprawny plik update.txt.");
         digest=fields[1]; return v;
     }
-    internal static byte[] Download(CancellationToken cancel){
-        string digest;
-        Version v=Parse(System.Text.Encoding.ASCII.GetString(Fetch("update.txt",256,cancel)),out digest);
-        if(v<=Current)return null;
-        byte[] binary=Fetch("messengur.exe",16777216,cancel);
-        if(Hash(binary)!=digest)throw new InvalidDataException("Niezgodna suma SHA-256. Spróbuj później.");
-        return binary;
+    internal sealed class Package {
+        public Version Version;
+        public byte[] Bytes;
     }
-    internal static void Schedule(byte[] data){
+    internal static Package Download(CancellationToken cancel){
+        string digest;
+        var meta=System.Text.Encoding.ASCII.GetString(Fetch("distribution/release.txt",256,cancel)).Trim().Split(new[]{' '});
+        int count;
+        if(meta.Length!=3 || !int.TryParse(meta[2],out count) || count<1 || count>56)
+            throw new InvalidDataException("Błędna liczba części aktualizacji.");
+        Version v=Parse(meta[0]+" "+meta[1],out digest);
+        if(v<Current || (v==Current && Bundle.Complete(AppDomain.CurrentDomain.BaseDirectory,v)))return null;
+        using(var stream=new MemoryStream()){
+            for(int i=0;i<count;i++){
+                string name="distribution/bundle."+i.ToString("D3",System.Globalization.CultureInfo.InvariantCulture);
+                var part=Fetch(name,Bundle.PartSize,cancel);
+                if(part.Length==0 || (i<count-1 && part.Length!=Bundle.PartSize))throw new InvalidDataException("Niepełna aktualizacja.");
+                stream.Write(part,0,part.Length);
+            }
+            byte[] binary=stream.ToArray();
+            if(Hash(binary)!=digest)throw new InvalidDataException("Niezgodna suma SHA-256. Spróbuj później.");
+            return new Package{Version=v,Bytes=binary};
+        }
+    }
+    internal static void Schedule(Package package,bool restart){
+        var data=package.Bytes;
         string exe=Application.ExecutablePath;
         if(!Path.GetFileName(exe).Equals("messengur.exe",StringComparison.OrdinalIgnoreCase))throw new IOException("Przywróć nazwę messengur.exe.");
         string id=Guid.NewGuid().ToString("N");
         string helper=Path.Combine(Path.GetDirectoryName(exe),"messengur-update-"+id+".exe");
         File.Copy(exe,helper);
         using(var file=new FileStream(helper+".tmp",FileMode.CreateNew,FileAccess.Write))file.Write(data,0,data.Length);
-        if(AssemblyName.GetAssemblyName(helper+".tmp").Version<=Current)throw new InvalidDataException("Wersja pliku nie jest nowsza.");
-        Process.Start(new ProcessStartInfo(helper,"--finish "+Process.GetCurrentProcess().Id+" "+Hash(data)){UseShellExecute=false});
+
+        Process.Start(new ProcessStartInfo(helper,"--finish "+Process.GetCurrentProcess().Id+" "+Hash(data)+" "+package.Version+" "+(restart?"restart":"exit")){UseShellExecute=false});
     }
     internal static void Clean(){
         string marker=Application.ExecutablePath+".cleanup";
@@ -90,7 +107,7 @@ static class Updates {
         string exe=Application.ExecutablePath;
         if(!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(exe),@"^messengur-update-[a-f0-9]{32}\.exe$"))return false;
         string[] args=Environment.GetCommandLineArgs();
-        if(args.Length!=4||args[1]!="--finish")return true;
+        if(args.Length!=6||args[1]!="--finish")return true;
         try{
             try{using(var parent=Process.GetProcessById(int.Parse(args[2])))if(!parent.WaitForExit(30000))throw new TimeoutException();}
             catch(ArgumentException){}
@@ -99,21 +116,29 @@ static class Updates {
                 try{if(!mutex.WaitOne(5000))throw new IOException("Aplikacja jest nadal otwarta.");}
                 catch(System.Threading.AbandonedMutexException){}
                 try{
-                    if(Hash(File.ReadAllBytes(exe+".tmp"))!=args[3] ||
-                       Hash(File.ReadAllBytes(exe))!=Hash(File.ReadAllBytes(target)) ||
-                       AssemblyName.GetAssemblyName(exe+".tmp").Version<=Current)throw new InvalidDataException();
-                    File.Replace(exe+".tmp",target,target+".previous");
-                    File.WriteAllText(target+".cleanup",Path.GetFileName(exe));
+                    Bundle.Install(exe,args[3],new Version(args[4]));
                 }finally{mutex.ReleaseMutex();}
             }
+            if(args[5]=="restart")Process.Start(new ProcessStartInfo(target){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(target)});
         }catch(Exception e){MessageBox.Show("Nie udało się zainstalować aktualizacji. "+e.Message,"messengur");}
+        finally{try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe),"messengur.exe.cleanup"),Path.GetFileName(exe));}catch(Exception){}}
         return true;
     }
 }
 partial class Messengur {
     readonly Timer updateTimer=new Timer{Interval=6*60*60*1000};
     bool automatic=true,checking;
-    byte[] pending;
+    Updates.Package pending;
+    bool restartAfterUpdate;
+    void OfferInstall(){
+        if(pending==null)return;
+        var label=pending.Version==Updates.Current?"Uzupełnić pliki wersji ":"Zainstalować wersję ";
+        if(MessageBox.Show(dialog??this,label+pending.Version+"?\nAplikacja zamknie się i uruchomi ponownie. Wybierz Nie, aby zainstalować przy zakończeniu.","messengur",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes){
+            restartAfterUpdate=true;
+            if(dialog!=null)dialog.Close();
+            BeginInvoke(new Action(delegate{exiting=true;Close();}));
+        }
+    }
     CancellationTokenSource background;
     void ConfigureUpdates(bool enabled){
         bool start=!automatic && enabled;
@@ -127,7 +152,8 @@ partial class Messengur {
     }
     async void CheckUpdates(bool manual){
         if(checking || pending!=null){
-            if(manual)MessageBox.Show(dialog??this,checking?"Trwa sprawdzanie.":"Aktualizacja czeka na zakończenie aplikacji.");
+            if(manual && pending!=null)OfferInstall();
+            else if(manual)MessageBox.Show(dialog??this,"Trwa sprawdzanie.");
             return;
         }
         checking=true;
@@ -137,8 +163,9 @@ partial class Messengur {
             var data=await Task.Run(()=>Updates.Download(source.Token));
             if(source.IsCancellationRequested || IsDisposed || (!automatic && !manual))return;
             pending=data;
-            if(data!=null)tray.ShowBalloonTip(5000,"messengur","Aktualizacja zostanie zainstalowana po wybraniu Zakończ.",ToolTipIcon.Info);
-            if(manual)MessageBox.Show(dialog??this,data==null?"Wersja jest aktualna.":"Pobrano aktualizację. Wybierz Zakończ w menu ikony obok zegara i uruchom aplikację ponownie.","messengur");
+            if(data!=null && !manual)tray.ShowBalloonTip(5000,"messengur","Aktualizacja zostanie zainstalowana po wybraniu Zakończ.",ToolTipIcon.Info);
+            if(manual && data!=null)OfferInstall();
+            else if(manual)MessageBox.Show(dialog??this,"Aplikacja i składniki pakietu są aktualne.","messengur");
         }catch(Exception ex){
             if(manual && !IsDisposed){
                 var err=ex as WebException;
@@ -158,6 +185,6 @@ partial class Messengur {
     void EndUpdates(){
         if(background!=null)background.Cancel();
         updateTimer.Dispose();
-        if(pending!=null)try{Updates.Schedule(pending);}catch(Exception e){MessageBox.Show("Błąd aktualizacji. "+e.Message);}
+        if(pending!=null)try{Updates.Schedule(pending,restartAfterUpdate);}catch(Exception e){MessageBox.Show("Błąd aktualizacji. "+e.Message);}
     }
 }
