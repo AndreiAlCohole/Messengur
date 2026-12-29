@@ -203,6 +203,7 @@ partial class Messengur : Form {
                 floating=v[8]==1;hiddenStart=v[9]==1;
                 if(v.Length>13 && v[13]>=0 && v[13]<=2)theme=v[13];
                 if(v.Length>14)automatic=v[14]==1;
+                if(v.Length>15)shareChat=v[15]==1;
                 bubble.Place(new Point(v[10],v[11])); zoom=Math.Min(125,Math.Max(70,v[12]));
             }
         }catch(Exception){}
@@ -230,7 +231,7 @@ partial class Messengur : Form {
         themeTimer.Tick+=(s,e)=>{if(theme==0 && WindowsDark()!=oled)SetTheme();};
         SetTheme();
         Shown+=(s,e)=>{
-            WindowCorners(); Bind(mod,key); StartWeb(); InitUpdates();
+            WindowCorners(); Bind(mod,key); StartWeb(); InitUpdates(); ListenWidget();
             if(hiddenStart && Environment.GetCommandLineArgs().Contains("--startup"))HideChat();
         };
         Resize+=(s,e)=>{
@@ -262,7 +263,7 @@ partial class Messengur : Form {
     }
     void Save(){
         var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
-        try{File.WriteAllLines(Config,new[]{pinned?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0}.Select(i=>i.ToString()).ToArray());}
+        try{File.WriteAllLines(Config,new[]{pinned?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0,shareChat?1:0}.Select(i=>i.ToString()).ToArray());}
         catch(Exception ex){Debug.WriteLine(ex);}
     }
     bool Bind(int m,int k){
@@ -314,7 +315,7 @@ partial class Messengur : Form {
             f.Text="Ustawienia messengur";f.Font=Font;f.BackColor=paper;f.ForeColor=ForeColor;
             f.FormBorderStyle=FormBorderStyle.FixedDialog; f.ShowInTaskbar=false;
             f.MaximizeBox=f.MinimizeBox=false; f.StartPosition=FormStartPosition.Manual;
-            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(630),Screen.FromControl(this).WorkingArea.Height-D(60)));
+            f.AutoScroll=true; f.ClientSize=new Size(D(446),Math.Min(D(676),Screen.FromControl(this).WorkingArea.Height-D(60)));
             var work=Screen.FromControl(this).WorkingArea;
             f.Location=new Point(Math.Max(work.Left,Math.Min(work.Right-f.Width,Left+(Width-f.Width)/2)),
                                  Math.Max(work.Top,Math.Min(work.Bottom-f.Height,Top+(Height-f.Height)/2)));
@@ -363,7 +364,9 @@ partial class Messengur : Form {
             var ok=new Button{Text="Zapisz",BackColor=Blue,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
             var cancel=new Button{Text="Anuluj",DialogResult=DialogResult.Cancel,BackColor=Color.White,FlatStyle=FlatStyle.Flat};
             cancel.FlatAppearance.BorderSize=ok.FlatAppearance.BorderSize=0;
-            add(cancel,184,573,115,36);add(ok,309,573,119,36);
+            var widget=new Switch("Rozmowa w Win+W • podgląd i odpowiedzi",shareChat);
+            add(widget,18,560,410,40);
+            add(cancel,184,619,115,36);add(ok,309,619,119,36);
             f.AcceptButton=ok;f.CancelButton=cancel;
             ok.Click+=(s,e)=>{
                 int oldM=mod,oldK=key;
@@ -377,6 +380,8 @@ partial class Messengur : Form {
                 }catch(Exception ex){Bind(oldM,oldK);MessageBox.Show(f,"Błąd autostartu. "+ex.Message);return;}
                 hiddenStart=quiet.Checked;floating=orb.Checked;pinned=above.Checked;
                 compact=slim.Checked;zoom=70+size.SelectedIndex*5;
+                shareChat=widget.Checked;
+                if(!shareChat)sessionToken=sessionKey=null;
                 ConfigureUpdates(auto.Checked);
                 theme=choice.SelectedIndex;SetTheme();Save();f.Close();
             };

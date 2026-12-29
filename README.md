@@ -42,11 +42,13 @@ Przy wydaniu nowej wersji zwiększ AssemblyVersion i AssemblyFileVersion w src/U
 
 ## Opcjonalne widżety Win+W • wersja eksperymentalna
 
-**messengur • Rozmowy** przekazuje panelowi Windows adres https://www.facebook.com/messages/ jako webUrl. Wybierz duży rozmiar. Jeśli panel załaduje witrynę i Meta umożliwi logowanie, do odczytu i pisania służy formularz samego Messengera. Widżet nie kopiuje sesji z aplikacji. Może być potrzebne osobne logowanie. Przy przypięciu widżetu pamiętaj, że osoby mające dostęp do panelu mogą zobaczyć rozmowy. Jeśli panel nie obsługuje treści internetowych, karta zawiera zapasowy przycisk. Jeśli sama strona nie działa, użyj drugiego widżetu.
+Obie karty od wersji 1.3 korzystają z dużego rozmiaru. Przypnij jedną z nich. Pole odpowiedzi i odczyt widocznego tekstu zależą od wersji panelu Windows i układu strony Meta. Funkcja wymaga uruchomionej aplikacji z tego samego katalogu. Nie trzeba logować się drugi raz.
 
-**Aktualizacja starszego dodatku** • Odepnij poprzednią kartę i uruchom widget/remove.cmd ze starego folderu. Rozpakuj nową wersję do oddzielnego katalogu i ponownie uruchom widget/install.cmd. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej.
+**Aktualizacja z 1.2**. Odepnij poprzedni widżet. Uruchom widget/remove.cmd ze starego folderu. Zamknij aplikację przez menu obok zegara i rozpakuj wersję 1.3 do nowego folderu. Jeśli korzystasz z autostartu, wyłącz go w starej wersji i włącz ponownie w nowej. Aktualizacja samego EXE nie wymienia komponentu Win+W.
 
-Karta „Otwórz rozmowy” uruchamia aplikację lub przywraca jej ukryte okno. Nie wyświetla wiadomości, liczników ani zdjęć. Za wygląd karty odpowiada panel Windows. Aplikacja działa również bez instalacji tego dodatku.
+**Korzystanie**. W ustawieniach włącz „Rozmowa w Win+W • podgląd i odpowiedzi” i zapisz. Otwórz wybrany czat w messengur, potem możesz ukryć okno. W panelu naciśnij Odśwież. Zobaczysz do czterech ostatnich widocznych fragmentów tekstowych. „Czaty” otwiera okno wyboru rozmowy. Sprawdź nagłówek przed wysłaniem. Wpisz do 500 znaków i naciśnij Wyślij. Jeśli Windows przekazuje przycisk bez pola tekstowego, wybierz Wyślij, aby wywołać osobne małe okno odpowiedzi. Jeśli aplikacja nie znajdzie przycisku na stronie, sprawdź szkic w Messengerze. Przed ponowną próbą sprawdź historię.
+
+**Prywatność**. Osoby widzące Twój panel Win+W mogą czytać podgląd i pisać z Twojego konta. Aplikacja komunikuje się lokalnie z widżetem, bez przenoszenia danych logowania. Windows może zachować ostatnią kartę. Aby schować podgląd, wyłącz funkcję, zapisz, odśwież kartę i odepnij ją. Odświeżenie zastępuje także niezapisany tekst w widżecie.
 
 1. Wymagany jest Windows 11 x64 od kompilacji 22621 z działającym panelem widżetów, [środowisko .NET 8 x64](https://dotnet.microsoft.com/download/dotnet/8.0) oraz [Windows App Runtime 1.6 x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive). W przypadku kompilacji z GitHuba zainstaluj SDK .NET 8 x64. W paczce z gotowymi plikami widżetu wystarcza runtime .NET.
 2. To lokalna rejestracja deweloperska bez podpisu MSIX. Wymaga trybu dewelopera Windows. Jeśli nie korzystasz z tego trybu, możesz pominąć dodatek. Skrypt nie zmienia ustawień bezpieczeństwa.

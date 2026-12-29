@@ -5,7 +5,7 @@
  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap3 com rescap">
- <Identity Name="AndreiAlCohole.MessengurWidget" Publisher="CN=Messengur" Version="1.2.0.0" ProcessorArchitecture="x64"/>
+ <Identity Name="AndreiAlCohole.MessengurWidget" Publisher="CN=Messengur" Version="1.3.0.0" ProcessorArchitecture="x64"/>
  <Properties>
   <DisplayName>messengur Widget</DisplayName><PublisherDisplayName>messengur</PublisherDisplayName><Logo>Public\Store.png</Logo>
  </Properties>
@@ -32,15 +32,15 @@
         <ProviderIcons><Icon Path="Public\Store.png"/></ProviderIcons>
         <Activation><CreateInstance ClassId="CD19832D-7F44-4E62-B74F-9708FB65B792"/></Activation>
         <Definitions>
-         <Definition Id="MessengurOpen" DisplayName="messengur" Description="Otwórz czaty i grupy" AllowMultiple="false">
-          <Capabilities><Capability><Size Name="small"/></Capability><Capability><Size Name="medium"/></Capability></Capabilities>
+         <Definition Id="MessengurOpen" DisplayName="messengur • Czat" Description="Aktywna rozmowa i odpowiedzi" AllowMultiple="false">
+          <Capabilities><Capability><Size Name="large"/></Capability></Capabilities>
           <ThemeResources>
            <Icons><Icon Path="Public\Store.png"/></Icons>
-           <Screenshots><Screenshot Path="Public\Preview.png" DisplayAltText="messengur • Otwórz rozmowy"/></Screenshots>
+           <Screenshots><Screenshot Path="Public\Chat.png" DisplayAltText="messengur • Czat"/></Screenshots>
           </ThemeResources>
          </Definition>
-         <Definition Id="MessengurChat" DisplayName="messengur • Rozmowy" Description="Messenger w panelu Win+W. Może wymagać osobnego logowania." AllowMultiple="false">
-          <Capabilities><Capability><Size Name="medium"/></Capability><Capability><Size Name="large"/></Capability></Capabilities>
+         <Definition Id="MessengurChat" DisplayName="messengur • Rozmowy" Description="Ostatnie wiadomości z otwartej rozmowy i pole odpowiedzi." AllowMultiple="false">
+          <Capabilities><Capability><Size Name="large"/></Capability></Capabilities>
           <ThemeResources>
            <Icons><Icon Path="Public\Store.png"/></Icons>
            <Screenshots><Screenshot Path="Public\Chat.png" DisplayAltText="Rozmowy na Facebooku w panelu widżetów"/></Screenshots>
