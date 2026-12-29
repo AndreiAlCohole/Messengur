@@ -10,8 +10,8 @@ using CancellationTokenSource=System.Threading.CancellationTokenSource;
 using System.Windows.Forms;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly: AssemblyVersion("1.4.8.0")]
-[assembly: AssemblyFileVersion("1.4.8.0")]
+[assembly: AssemblyVersion("1.4.9.0")]
+[assembly: AssemblyFileVersion("1.4.9.0")]
 
 static class Updates {
     const string Root="https://raw.githubusercontent.com/AndreiAlCohole/Messengur/main/";
@@ -32,6 +32,9 @@ static class Updates {
     }
     static byte[] Request(string name,int max,CancellationToken cancel){
         var req=(HttpWebRequest)WebRequest.Create(Root+name);
+        req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+        req.Headers[HttpRequestHeader.CacheControl]="no-cache, no-store";
+        req.Headers[HttpRequestHeader.Pragma]="no-cache";
         req.AllowAutoRedirect=false;
         req.Timeout=req.ReadWriteTimeout=15000;
         req.UserAgent="messengur/"+Current;
@@ -65,16 +68,17 @@ static class Updates {
     }
     internal static Package Download(CancellationToken cancel){
         string digest;
-        var meta=System.Text.Encoding.ASCII.GetString(Fetch("distribution/release.txt",256,cancel)).Trim().Split(new[]{' '});
+        var meta=System.Text.Encoding.ASCII.GetString(Fetch("distribution/release.txt?check="+Guid.NewGuid().ToString("N"),256,cancel)).Trim().Split(new[]{' '});
         int count;
         if(meta.Length!=3 || !int.TryParse(meta[2],out count) || count<1 || count>56)
             throw new InvalidDataException("Błędna liczba części aktualizacji.");
         Version v=Parse(meta[0]+" "+meta[1],out digest);
-        if(v<Current || (v==Current && Bundle.Complete(AppDomain.CurrentDomain.BaseDirectory,v)))return null;
+        if(v<Current)throw new InvalidDataException("Serwer zwrócił starszą wersję "+v+" niż zainstalowana "+Current+". Spróbuj ponownie później.");
+        if(v==Current && Bundle.Complete(AppDomain.CurrentDomain.BaseDirectory,v))return null;
         using(var stream=new MemoryStream()){
             for(int i=0;i<count;i++){
                 string name="distribution/bundle."+i.ToString("D3",System.Globalization.CultureInfo.InvariantCulture);
-                var part=Fetch(name,Bundle.PartSize,cancel);
+                var part=Fetch(name+"?sha256="+digest,Bundle.PartSize,cancel);
                 if(part.Length==0 || (i<count-1 && part.Length!=Bundle.PartSize))throw new InvalidDataException("Niepełna aktualizacja.");
                 stream.Write(part,0,part.Length);
             }
@@ -165,7 +169,7 @@ partial class Messengur {
             pending=data;
             if(data!=null && !manual)tray.ShowBalloonTip(5000,"messengur","Aktualizacja zostanie zainstalowana po wybraniu Zakończ.",ToolTipIcon.Info);
             if(manual && data!=null)OfferInstall();
-            else if(manual)MessageBox.Show(dialog??this,"Aplikacja i składniki pakietu są aktualne.","messengur");
+            else if(manual)MessageBox.Show(dialog??this,"Zainstalowano "+Updates.Current+". GitHub zwrócił tę samą wersję.","messengur");
         }catch(Exception ex){
             if(manual && !IsDisposed){
                 var err=ex as WebException;

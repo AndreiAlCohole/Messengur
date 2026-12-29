@@ -32,7 +32,7 @@ partial class Messengur {
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskChat");
             string file=Path.Combine(dir,"bridge.log");
             if(File.Exists(file) && new FileInfo(file).Length>65536)File.WriteAllText(file,"");
-            File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.8 "+step+" "+
+            File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.9 "+step+" "+
                 (error==null?"OK":error.GetType().Name+" 0x"+error.HResult.ToString("X8"))+Environment.NewLine);
         }catch(Exception){}
     }
