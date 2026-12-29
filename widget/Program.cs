@@ -16,17 +16,40 @@ public sealed partial class ChatTile : IWidgetProvider
         if(File.Exists(AppPath))Process.Start(new ProcessStartInfo(AppPath){WorkingDirectory=Path.GetDirectoryName(AppPath),UseShellExecute=false});
     }
     public record View(string title,string[] lines,string token,string status);
+    static string Transfer(Stream pipe,string payload){
+        byte[] bytes=System.Text.Encoding.UTF8.GetBytes(payload+"\n");
+        pipe.WriteAsync(bytes,0,bytes.Length).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+        using var reader=new StreamReader(pipe,System.Text.Encoding.UTF8,true,4096,true);
+        return reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult()
+               ?? throw new EndOfStreamException();
+    }
     static View Exchange(string token,string text){
-        using var pipe=new NamedPipeClientStream(".","Messengur13."+WindowsIdentity.GetCurrent().User.Value,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification);
-        pipe.Connect(900);
-        if(!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out uint pid))throw new IOException();
-        using var app=Process.GetProcessById((int)pid);
-        if(!string.Equals(app.MainModule.FileName,AppPath,StringComparison.OrdinalIgnoreCase))throw new IOException();
-        using var writer=new StreamWriter(pipe,new System.Text.UTF8Encoding(false)){AutoFlush=true};
-        using var reader=new StreamReader(pipe);
-        writer.WriteLine(JsonSerializer.Serialize(new{token,text,compose=token!=null && text==null}));
-        var raw=reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-        return JsonSerializer.Deserialize<View>(raw);
+        string step="connect";
+        try{
+            using var pipe=new NamedPipeClientStream(".","Messengur13."+WindowsIdentity.GetCurrent().User.Value,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification);
+            pipe.Connect(2500);
+            step="identity";
+            if(!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out uint pid))throw new IOException();
+            using var app=Process.GetProcessById((int)pid);
+            if(!string.Equals(app.MainModule.FileName,AppPath,StringComparison.OrdinalIgnoreCase)){
+                TraceLog.Write("folder-mismatch");
+                return new View(null,null,null,"Działa inna kopia messengur. Wybierz Zakończ obok zegara, potem kliknij Czaty tutaj.");
+            }
+            step="transfer";
+            var raw=Transfer(pipe,JsonSerializer.Serialize(new{token,text,compose=token!=null && text==null}));
+            step="parse";
+            return JsonSerializer.Deserialize<View>(raw) ?? throw new InvalidDataException();
+        }catch(Exception e){
+            TraceLog.Write(step,e);
+            string hint=step switch {
+                "connect"=>"Brak połączenia. Uruchom messengur przyciskiem Czaty i kliknij Odśwież.",
+                "identity"=>"Nie udało się potwierdzić aplikacji. Uruchom messengur bez uprawnień administratora.",
+                "transfer"=>"Aplikacja nie zwróciła odpowiedzi. Otwórz czat i sprawdź raport WinW.cmd.",
+                _=>"Nie udało się odczytać odpowiedzi aplikacji. Sprawdź wersje programu i widżetu."
+            };
+            if(token!=null && step=="transfer")hint="Sprawdź w aplikacji, czy wiadomość dotarła, zanim ponowisz wysyłanie.";
+            return new View(null,null,null,hint+" ["+step+" "+e.HResult.ToString("X8")+"]");
+        }
     }
     static string Plain(string s){
         foreach(char c in "*_[]<>$`")s=s.Replace(c.ToString(),@"\"+c);
@@ -79,14 +102,8 @@ public sealed partial class ChatTile : IWidgetProvider
                     bool sending=verb=="send" || verb=="compose";
                     if(!sending && (!jobs.TryGetValue(id,out var first) || first!=job))return;
                     if(verb=="read" || verb=="refresh")Publish(id,Loading,"loading");
-                    View v;
-                    try{
-                        v=Exchange(sending?token:null,text);
-                        TraceLog.Write(v?.token==null?"status":"preview");
-                    }catch(Exception e){
-                        TraceLog.Write("connection",e);
-                        v=new View(null,null,null,sending?"Sprawdź wiadomość w aplikacji przed ponowieniem.":"Uruchom messengur z folderu tego widżetu. Wybierz czat i naciśnij Odśwież.");
-                    }
+                    var v=Exchange(sending?token:null,text);
+                    TraceLog.Write(v?.token==null?"status":"preview");
                     if(!jobs.TryGetValue(id,out var latest)||latest!=job)return;
                     bool inline=verb=="inline" && token!=null && token==v?.token;
                     if(!Publish(id,Build(v,inline),inline?"inline":"card")){
@@ -135,7 +152,7 @@ static class TraceLog {
         try{
             lock(Sync){
                 var path=Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path,"widget.log");
-                var record=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.1 "+stage+
+                var record=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.2 "+stage+
                     (e==null?" OK":" "+e.GetType().Name+" 0x"+e.HResult.ToString("X8"))+Environment.NewLine;
                 if(File.Exists(path) && new FileInfo(path).Length>65536)File.WriteAllText(path,record);
                 else File.AppendAllText(path,record);
