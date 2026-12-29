@@ -55,3 +55,8 @@ Karta „Otwórz rozmowy” uruchamia aplikację lub przywraca jej ukryte okno. 
 5. Przed przeniesieniem lub usunięciem folderu uruchom widget/remove.cmd. Polecenie wyrejestruje tylko pakiet AndreiAlCohole.MessengurWidget.
 
 Kompilację komponentu sprawdzono dla win-x64. Rejestracja, widok Facebooka, wysyłanie wiadomości, automatyczna podmiana EXE i synchronizacja motywu wymagają testu na Windows 11.
+
+## Rozwiązywanie problemów w wersji 1.2.2
+
+- **Błąd String.Split podczas sprawdzania aktualizacji**. Zamknij poprzednią wersję przez „Zakończ” obok zegara i ręcznie zastąp messengur.exe plikiem z wersji 1.2.2. Po uruchomieniu wybierz „Sprawdź teraz”.
+- **Błąd 0x80073CFF podczas rejestracji widżetu**. Windows blokuje lokalną rejestrację niepodpisanego pakietu. Jeśli chcesz zainstalować dodatek na własnym komputerze, uruchom widget/install.cmd i wybierz T, aby otworzyć ustawienia Windows. Wyszukaj „Tryb dewelopera”, włącz go i ponów rejestrację. Skrypt nie zmienia zasad systemu. Jeśli ustawienie jest zablokowane przez organizację, skontaktuj się z administratorem. Do korzystania z samego komunikatora możesz pominąć ten krok.

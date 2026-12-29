@@ -10,8 +10,8 @@ using CancellationTokenSource=System.Threading.CancellationTokenSource;
 using System.Windows.Forms;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.2.0")]
 
 static class Updates {
     const string Root="https://raw.githubusercontent.com/AndreiAlCohole/Messengur/main/";
@@ -52,7 +52,7 @@ static class Updates {
         }
     }
     internal static Version Parse(string manifest,out string digest){
-        var fields=manifest.Trim().Split(' ');
+        var fields=manifest.Trim().Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         Version v;
         if(fields.Length!=2 || !Version.TryParse(fields[0],out v) || v.Revision<0 ||
            !System.Text.RegularExpressions.Regex.IsMatch(fields[1],"^[a-f0-9]{64}$"))
