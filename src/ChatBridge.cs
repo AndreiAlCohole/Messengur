@@ -52,7 +52,10 @@ partial class Messengur {
         }
         var snap=await ReadPage(new {action="read"});
         if(!shareChat || snap==null)return "{}";
-        if(snap.key==null)return json.Serialize(new {status=snap.status});
+        if(snap.key==null){
+            sessionToken=sessionKey=sessionTitle=null;
+            return json.Serialize(new {title=snap.title,lines=snap.messages,status=snap.status});
+        }
         if(sessionKey!=snap.key || sessionToken==null)sessionToken=Guid.NewGuid().ToString("N");
         sessionKey=snap.key;sessionTitle=snap.title;
         return json.Serialize(new {title=snap.title,lines=snap.messages,token=sessionToken,status=note});
@@ -102,7 +105,7 @@ partial class Messengur {
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskChat");
             string file=Path.Combine(dir,"bridge.log");
             if(File.Exists(file) && new FileInfo(file).Length>65536)File.WriteAllText(file,"");
-            File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.2 "+step+" "+
+            File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.3 "+step+" "+
                 (error==null?"OK":error.GetType().Name+" 0x"+error.HResult.ToString("X8"))+Environment.NewLine);
         }catch(Exception){}
     }

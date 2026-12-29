@@ -60,7 +60,7 @@ public sealed partial class ChatTile : IWidgetProvider
         var actions=new List<object>();
         bool ready=!string.IsNullOrEmpty(v?.token);
         body.Add(new{type="TextBlock",text=Plain(v?.title??"messengur"),weight="Bolder",size="Medium",maxLines=1,wrap=true});
-        if(ready){
+        if(ready || v?.lines?.Length>0){
             foreach(var line in (v.lines??Array.Empty<string>()).Where(s=>!string.IsNullOrWhiteSpace(s)).TakeLast(4))
                 body.Add(new{type="TextBlock",text=Plain(line),wrap=true,maxLines=2,spacing="Small",separator=true});
             if(v.lines==null || v.lines.Length==0)body.Add(new{type="TextBlock",text="Brak widocznych wiadomości tekstowych.",wrap=true});
@@ -152,7 +152,7 @@ static class TraceLog {
         try{
             lock(Sync){
                 var path=Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path,"widget.log");
-                var record=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.2 "+stage+
+                var record=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" 1.4.3 "+stage+
                     (e==null?" OK":" "+e.GetType().Name+" 0x"+e.HResult.ToString("X8"))+Environment.NewLine;
                 if(File.Exists(path) && new FileInfo(path).Length>65536)File.WriteAllText(path,record);
                 else File.AppendAllText(path,record);
