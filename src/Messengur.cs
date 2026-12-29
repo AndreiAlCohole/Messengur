@@ -142,6 +142,46 @@ partial class Messengur : Form {
     Button pin,max;
     Bubble bubble;
     Form dialog;
+    bool collapseOutside,collapsedToBubble,mouseHeld;
+    Button collapseButton;
+    readonly Timer outsideTimer=new Timer{Interval=40};
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int count);
+    void PaintCollapse(){
+        collapseButton.BackColor=collapseOutside?(oled?Blue:Color.FromArgb(209,232,255)):bar.BackColor;
+        collapseButton.ForeColor=collapseOutside&&!oled?Blue:ForeColor;
+        string label="Zwiń do dymku po kliknięciu poza oknem • "+(collapseOutside?"włączone":"wyłączone");
+        tip.SetToolTip(collapseButton,label);
+        collapseButton.AccessibleName=label;
+    }
+    bool CanCollapse(){
+        return collapseOutside && !exiting && !IsDisposed && Visible && Enabled &&
+            WindowState!=FormWindowState.Minimized && dialog==null && !tray.ContextMenuStrip.Visible;
+    }
+    static bool MousePressed(){
+        return GetAsyncKeyState(1)<0 || GetAsyncKeyState(2)<0 || GetAsyncKeyState(4)<0;
+    }
+    void CheckOutside(){
+        bool pressed=MousePressed(),fresh=pressed && !mouseHeld;
+        mouseHeld=pressed;
+        if(!fresh || !CanCollapse())return;
+        var point=MousePosition;
+        if(Bounds.Contains(point))return;
+        var root=GetAncestor(WindowFromPoint(point),2);
+        var name=new System.Text.StringBuilder(128);
+        GetClassName(root,name,name.Capacity);
+        // Let the tray click handler and taskbar handle their own toggles.
+        if(name.ToString()=="Shell_TrayWnd" || name.ToString()=="Shell_SecondaryTrayWnd" ||
+            name.ToString()=="NotifyIconOverflowWindow" || name.ToString()=="TopLevelWindowForOverflowXamlIsland")return;
+        outsideTimer.Stop();
+        BeginInvoke(new Action(()=>{
+            if(!CanCollapse() || ActiveForm==this)return;
+            collapsedToBubble=true;
+            HideChat();
+        }));
+    }
     bool pinned;
     bool compact=true,floating=false,hiddenStart=true;
     int theme;
@@ -212,7 +252,7 @@ partial class Messengur : Form {
         var menu=tray.ContextMenuStrip;
         menu.ShowImageMargin=false;menu.BackColor=bar.BackColor;menu.ForeColor=ForeColor;
         menu.Renderer=oled?(ToolStripRenderer)new DarkMenu():new ToolStripProfessionalRenderer();
-        PaintPin();PaintOptions();BrowserTheme();ApplyView();
+        PaintPin();PaintCollapse();PaintOptions();BrowserTheme();ApplyView();
         themeTimer.Enabled=theme==0;
     }
     class DarkMenu : ToolStripProfessionalRenderer {
@@ -259,6 +299,7 @@ partial class Messengur : Form {
                 if(v.Length>13 && v[13]>=0 && v[13]<=2)theme=v[13];
                 if(v.Length>14)automatic=v[14]==1;
                 if(v.Length>15)shareChat=v[15]==1;
+                if(v.Length>16)collapseOutside=v[16]==1;
                 bubble.Place(new Point(v[10],v[11])); zoom=Math.Min(125,Math.Max(70,v[12]));
             }
         }catch(Exception){}
@@ -272,6 +313,24 @@ partial class Messengur : Form {
         pin=Tool(1,"\uE718","Zawsze na wierzchu",()=>{TopMost=pinned=!pinned;PaintPin();Save();});
         PaintPin();
         Tool(2,"\uE713","Ustawienia",Options);
+        collapseButton=Tool(3,"","Zwiń do dymku",()=>{
+            collapseOutside=!collapseOutside;
+            if(!collapseOutside)outsideTimer.Stop();
+            PaintCollapse();Save();
+        });
+        collapseButton.Paint+=(s,e)=>{
+            var g=e.Graphics;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.TranslateTransform(collapseButton.ClientSize.Width/2f,collapseButton.ClientSize.Height/2f);
+            g.ScaleTransform(scale,scale);
+            using(var line=new Pen(collapseButton.ForeColor,1.5f))
+            using(var dot=new SolidBrush(collapseButton.ForeColor)){
+                g.DrawLines(line,new[]{new Point(7,-2),new Point(7,-7),new Point(-8,-7),new Point(-8,6),new Point(-2,6)});
+                g.DrawLine(line,-4,-3,1,2);
+                g.DrawLines(line,new[]{new Point(-3,2),new Point(1,2),new Point(1,-2)});
+                g.FillEllipse(dot,3,3,6,6);
+            }
+        };
         Tool(-3,"\uE921","Minimalizuj",()=>WindowState=FormWindowState.Minimized);
         max=Tool(-2,"\uE922","Maksymalizuj lub przywróć",MaximizeChat);
         Tool(-1,"\uE8BB","Ukryj",HideChat);
@@ -283,6 +342,15 @@ partial class Messengur : Form {
         tray.Icon=Icon;tray.ContextMenuStrip=bubble.ContextMenuStrip=menu;
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Toggle();};
         tray.Visible=true;
+        outsideTimer.Tick+=(s,e)=>CheckOutside();
+        Activated+=(s,e)=>{outsideTimer.Stop();mouseHeld=false;};
+        Deactivate+=(s,e)=>{
+            if(!CanCollapse())return;
+            mouseHeld=false;
+            outsideTimer.Start();
+            CheckOutside();
+        };
+        VisibleChanged+=(s,e)=>{if(!Visible)outsideTimer.Stop();};
         themeTimer.Tick+=(s,e)=>{if(theme==0 && WindowsDark()!=oled)SetTheme();};
         SetTheme();
         Shown+=(s,e)=>{
@@ -291,6 +359,7 @@ partial class Messengur : Form {
         };
         Resize+=(s,e)=>{
             if(max==null)return;
+            if(WindowState==FormWindowState.Minimized)outsideTimer.Stop();
             WindowCorners();
             max.Text=WindowState==FormWindowState.Maximized?"\uE923":"\uE922";
             UpdateBubble();
@@ -300,7 +369,7 @@ partial class Messengur : Form {
             Save();
             if(!exiting && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideChat();}
         };
-        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);EndUpdates();themeTimer.Dispose();unreadTimer.Dispose();tray.Dispose();if(unreadIcon!=null)unreadIcon.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
+        FormClosed+=(s,e)=>{if(hot!=0)UnregisterHotKey(Handle,hot);EndUpdates();outsideTimer.Dispose();themeTimer.Dispose();unreadTimer.Dispose();tray.Dispose();if(unreadIcon!=null)unreadIcon.Dispose();bubble.Dispose();tip.Dispose();menu.Dispose();};
     }
     Button Tool(int i,string glyph,string label,Action action){
         var b=new Button{Text=glyph,AccessibleName=label,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe MDL2 Assets",10),Cursor=Cursors.Hand};
@@ -318,7 +387,7 @@ partial class Messengur : Form {
     }
     void Save(){
         var r=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
-        try{File.WriteAllLines(Config,new[]{pinned?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0,shareChat?1:0}.Select(i=>i.ToString()).ToArray());}
+        try{File.WriteAllLines(Config,new[]{pinned?1:0,compact?1:0,mod,r.X,r.Y,r.Width,r.Height,key,floating?1:0,hiddenStart?1:0,bubble.Left,bubble.Top,zoom,theme,automatic?1:0,shareChat?1:0,collapseOutside?1:0}.Select(i=>i.ToString()).ToArray());}
         catch(Exception ex){Debug.WriteLine(ex);}
     }
     bool Bind(int m,int k){
@@ -333,10 +402,11 @@ partial class Messengur : Form {
     }
     void UpdateBubble(){
         if(bubble==null||bubble.IsDisposed)return;
-        if(floating && (!Visible||WindowState==FormWindowState.Minimized))bubble.Show();else bubble.Hide();
+        if((floating || collapsedToBubble) && (!Visible||WindowState==FormWindowState.Minimized))bubble.Show();else bubble.Hide();
     }
     void HideChat(){Save();Hide();UpdateBubble();}
     void Reveal(){
+        collapsedToBubble=false;
         Show();if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
         UpdateBubble();Activate();SetForegroundWindow(Handle);web.Focus();
     }

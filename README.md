@@ -13,7 +13,8 @@ Ukrycie okna nie wylogowuje z konta.
 
 ## Obsługa
 
-- Na lewym końcu paska są rozmowy, pinezka i ustawienia. Przeciągnij wolne miejsce, aby przenieść okno. Dwuklik zmienia maksymalizację.
+- Na lewym końcu paska są rozmowy, pinezka, ustawienia i przełącznik zwijania do dymku. Przeciągnij wolne miejsce, aby przenieść okno. Dwuklik zmienia maksymalizację.
+- Włącz przycisk obok ustawień, aby kliknięcie poza czatem zwijało go do dymku. Kliknięcie dymku przywraca rozmowę. Opcja jest domyślnie wyłączona i działa niezależnie od stałej pływającej ikony.
 - Ctrl + Alt + M pokazuje lub ukrywa okno. W ustawieniach wybierz zestaw modyfikatorów oraz literę, cyfrę lub F1–F11. Kliknij Zapisz. Zajęty skrót nie zastąpi aktywnego.
 - X ukrywa okno. Kliknij ikonę przy zegarze, żeby je przywrócić. W menu pod prawym przyciskiem znajdziesz Ustawienia i Zakończ.
 - Pływająca ikona pojawia się po ukryciu lub zminimalizowaniu okna, jeśli ją włączysz. Przeciągnij ją w dowolne miejsce i kliknij, aby otworzyć rozmowy.
